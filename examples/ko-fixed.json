@@ -1,0 +1,6 @@
+{
+  "game.start": "게임 시작",
+  "game.welcome": "어서 오세요, {player}!",
+  "game.pause": "일시 정지",
+  "menu.sound": "사운드"
+}

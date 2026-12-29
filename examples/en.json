@@ -1,0 +1,6 @@
+{
+  "game.start": "Start game",
+  "game.welcome": "Welcome, {player}!",
+  "game.pause": "Pause",
+  "menu.sound": "Sound"
+}
