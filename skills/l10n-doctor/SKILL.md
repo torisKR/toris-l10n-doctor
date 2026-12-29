@@ -48,6 +48,17 @@ If the project uses one of the supported dialects, add
 `--placeholders named` or `--placeholders printf`. Unsupported syntax
 in either corresponding value skips that key's entire placeholder check.
 See the README for exact grammar; this is narrower than runtime validation.
+For a requested coverage diagnostic, add `--show-placeholder-coverage`.
+Review the optional `placeholder_coverage` object: each shared key is
+either checked (even when its signature is empty or mismatched), skipped
+with base/target unsupported flags, excluded by the existing blank-translation
+finding, or disabled by mode `none`. Treat unsupported and disabled groups
+as unverified, not passes; a clean exit can still contain these groups.
+The option only records the existing comparison decisions and does not
+change findings or exit status. It reveals all shared keys, not just findings.
+For Android input, coverage applies only after both files parse within the
+documented XML subset; an unsupported XML resource or encoding is an
+input error, not a skipped placeholder.
 
 ## Verify and report
 

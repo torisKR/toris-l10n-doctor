@@ -164,6 +164,69 @@ a clean result does **not** prove formatting or translation correctness at
 runtime. Missing, extra and blank checks still run. Review unsupported
 dialects with your application's own formatter and tests.
 
+### Show placeholder coverage
+
+Use the opt-in `--show-placeholder-coverage` flag to see whether each shared
+key actually reached the selected placeholder comparison:
+
+```sh
+python -B -m l10n_doctor check --format json --base examples/en.json --target examples/ko.json --placeholders named --show-placeholder-coverage --output json
+```
+
+The example still exits 1 with the original four findings. Only when this
+flag is present, JSON adds the following `placeholder_coverage` object to
+the original report (schema version stays 1):
+
+```json
+{
+  "mode": "named",
+  "shared_keys": 3,
+  "checked_keys": ["game.start", "game.welcome"],
+  "skipped_unsupported": [],
+  "skipped_empty_translation_keys": ["game.pause"],
+  "not_checked_disabled_keys": []
+}
+```
+
+The four arrays partition every key present in **both** catalogs, sorted by
+exact Unicode key within each group. Keys missing from either catalog are
+outside coverage and still appear as their original findings.
+
+- `checked_keys`: both values were supported under the selected mode and their
+  signatures were compared, including mismatches and empty signatures.
+  An intentionally blank base or two blank values can reach this comparison;
+  even a key without placeholders can be checked.
+- `skipped_unsupported`: at least one value used unsupported syntax under the
+  selected mode. Each row records only `key`, `base_unsupported` and
+  `target_unsupported` (booleans), so users know where to review. Neither
+  value's text or partial token signature is reported for a skipped key.
+- `skipped_empty_translation_keys`: the existing empty-translation finding
+  takes precedence, so no placeholder comparison runs for this key.
+- `not_checked_disabled_keys`: for `--placeholders none`, every remaining
+  shared key is listed here. No lexer runs and no unsupported syntax is inferred.
+
+Text output appends a summary and escaped key labels for the same groups.
+The flag changes neither finding codes, status nor exit status; an unsupported
+key can coexist with a clean report (exit 0). This is a diagnostic about the
+**selected narrow grammar**, not validation of another formatter, message
+syntax, translation, or runtime behavior. For example, the named mode does
+not interpret percent directives. Without the flag, JSON and text report
+content remains unchanged. As the flag reveals shared keys that a normal
+report may omit, use only local/private reports if identifiers are sensitive.
+
+The same option applies to supported Android string resources:
+
+```sh
+python -B -m l10n_doctor check --format android --base examples/android/values/strings.xml --target examples/android/values-ko/strings.xml --placeholders printf --show-placeholder-coverage --output json
+```
+
+This example reports three shared keys: `game_welcome` and `menu_play`
+are compared; `game_pause` has the existing empty-translation finding.
+The option describes signatures in the XML-decoded values of a **valid**
+input pair. Unsupported XML structure or encoding still exits 2 without
+a report; only an unsupported placeholder dialect inside a supported
+resource value is recorded as a skipped key.
+
 ## CI and automation
 
 Run the command as a build-project preflight. It works offline; don't pass
@@ -202,7 +265,9 @@ Unicode key (case-sensitive, no normalization). Each finding has `code`,
 including duplicates. In printf arrays, positions sort numerically.
 Formatting uses escaped non-ASCII/control characters in both text keys and
 JSON; parse JSON rather than treating escape sequences as key changes.
-Input validation errors exit 2 with only diagnostics on stderr.
+Input validation errors exit 2 with only diagnostics on stderr. The
+opt-in coverage field described above is absent unless explicitly requested;
+it never appears in a failed input report.
 
 ## AI agents
 
@@ -232,6 +297,10 @@ no external account or model is required by the tool.
 - 플레이스홀더 검사는 기본적으로 꺼져 있습니다. 프로젝트 문법에 맞춰
   `named` 또는 `printf`를 선택하고, 미지원 문법은 해당 키의
   플레이스홀더 검사에서 생략되는 점에 유의하세요.
+- `--show-placeholder-coverage` 옵션은 공통 키의 실제 검사/미지원
+  문법으로 인한 생략(기준·번역 파일 구분)/빈 번역 우선/검사 비활성화
+  상태를 보여줍니다. 발견 사항이나 종료 코드를 변경하지 않으며 런타임
+  문법 검증을 보장하지 않습니다. 민감한 공통 키를 외부에 공유하지 마세요.
 - 종료 코드 0은 수행한 검사에서 문제 없음, 1은 발견 사항 있음,
   2는 입력/인수 또는 출력 오류입니다.
 - GitHub Actions 및 AI 작업에서 실제 결과에 따라 검토하되,

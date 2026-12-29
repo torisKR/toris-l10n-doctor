@@ -9,7 +9,7 @@ from typing import Optional, Sequence
 
 from . import __version__
 from .parser import CatalogError, load_json_catalog
-from .policy import compare_catalogs
+from .policy import compare_catalogs, compare_with_placeholder_coverage
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -30,6 +30,8 @@ def _parser() -> argparse.ArgumentParser:
                        help="Report format (default: text).")
     check.add_argument("--placeholders", choices=("none", "named", "printf"), default="none",
                        help="Optional conservative placeholder check (default: none).")
+    check.add_argument("--show-placeholder-coverage", action="store_true",
+                       help="List which shared keys were checked or skipped; does not change findings.")
     return parser
 
 
@@ -50,6 +52,29 @@ def _render_text(report: dict) -> str:
         if "base_placeholders" in finding and "target_placeholders" in finding:
             lines.append("  Base: " + json.dumps(finding["base_placeholders"], ensure_ascii=True)
                          + " | Target: " + json.dumps(finding["target_placeholders"], ensure_ascii=True))
+    if "placeholder_coverage" in report:
+        coverage = report["placeholder_coverage"]
+        lines.append(
+            f"Placeholder coverage ({coverage['mode']}): "
+            f"{coverage['shared_keys']} shared | "
+            f"{len(coverage['checked_keys'])} checked | "
+            f"{len(coverage['skipped_unsupported'])} unsupported | "
+            f"{len(coverage['skipped_empty_translation_keys'])} empty translation | "
+            f"{len(coverage['not_checked_disabled_keys'])} disabled"
+        )
+        for key in coverage["checked_keys"]:
+            lines.append(f"- checked {_safe_label(key)}")
+        for item in coverage["skipped_unsupported"]:
+            sides = []
+            if item["base_unsupported"]:
+                sides.append("base")
+            if item["target_unsupported"]:
+                sides.append("target")
+            lines.append(f"- skipped_unsupported {_safe_label(item['key'])}: {', '.join(sides)}")
+        for key in coverage["skipped_empty_translation_keys"]:
+            lines.append(f"- skipped_empty_translation {_safe_label(key)}")
+        for key in coverage["not_checked_disabled_keys"]:
+            lines.append(f"- not_checked_disabled {_safe_label(key)}")
     return "\n".join(lines)
 
 
@@ -88,7 +113,10 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         print(f"error: target catalog: {_safe_label(str(exc))}", file=sys.stderr)
         return 2
 
-    findings = compare_catalogs(base, target, args.placeholders)
+    if args.show_placeholder_coverage:
+        findings, coverage = compare_with_placeholder_coverage(base, target, args.placeholders)
+    else:
+        findings = compare_catalogs(base, target, args.placeholders)
     report = {
         "schema_version": 1,
         "status": "findings" if findings else "clean",
@@ -96,6 +124,8 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         "target_keys": len(target),
         "findings": findings,
     }
+    if args.show_placeholder_coverage:
+        report["placeholder_coverage"] = coverage
     payload = (json.dumps(report, ensure_ascii=True, indent=2)
                if args.output == "json" else _render_text(report))
     try:

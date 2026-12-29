@@ -89,10 +89,28 @@ def _printf_labels(tokens: Counter[tuple[int, str]]) -> list[str]:
     ]
 
 
-def _placeholder_finding(key: str, base: str, target: str, mode: str) -> dict | None:
+def _record_coverage(
+    coverage: dict | None, key: str, base_supported: bool, target_supported: bool
+) -> None:
+    if coverage is None:
+        return
+    if base_supported and target_supported:
+        coverage["checked_keys"].append(key)
+    else:
+        coverage["skipped_unsupported"].append({
+            "key": key,
+            "base_unsupported": not base_supported,
+            "target_unsupported": not target_supported,
+        })
+
+
+def _placeholder_finding(
+    key: str, base: str, target: str, mode: str, coverage: dict | None = None
+) -> dict | None:
     if mode == "named":
         named_base = _named(base)
         named_target = _named(target)
+        _record_coverage(coverage, key, named_base is not None, named_target is not None)
         if named_base is None or named_target is None or named_base == named_target:
             return None
         base_labels = _named_labels(named_base)
@@ -100,6 +118,7 @@ def _placeholder_finding(key: str, base: str, target: str, mode: str) -> dict | 
     elif mode == "printf":
         printf_base = _printf(base)
         printf_target = _printf(target)
+        _record_coverage(coverage, key, printf_base is not None, printf_target is not None)
         if printf_base is None or printf_target is None or printf_base == printf_target:
             return None
         base_labels = _printf_labels(printf_base)
@@ -121,11 +140,40 @@ def compare_catalogs(
     """Compare two already-parsed string maps; never mutate either input.
 
     A blank target is flagged only if the corresponding source is nonblank.
-    Missing, extra, and blank keys are not also checked for placeholders.
+    Missing, extra, and keys with an empty_translation finding are not
+    also checked for placeholders.
     Supported placeholder signatures compare multiplicities, not just sets.
     Printf implicit positions are normalized to 1-based explicit positions;
     explicit reordering is safe if position, type and count stay equal.
     """
+    return _compare(base, target, placeholders, None)
+
+
+def compare_with_placeholder_coverage(
+    base: dict[str, str], target: dict[str, str], placeholders: str = "none"
+) -> tuple[list[dict], dict]:
+    """Return existing findings and an opt-in partition of all shared keys.
+
+    Coverage describes whether the same supported signature comparison took
+    place; it is not an additional validation rule or a runtime guarantee.
+    A checked key can have an empty signature or a placeholder mismatch.
+    """
+    coverage = {
+        "mode": placeholders,
+        "shared_keys": 0,
+        "checked_keys": [],
+        "skipped_unsupported": [],
+        "skipped_empty_translation_keys": [],
+        "not_checked_disabled_keys": [],
+    }
+    findings = _compare(base, target, placeholders, coverage)
+    return findings, coverage
+
+
+def _compare(
+    base: dict[str, str], target: dict[str, str], placeholders: str,
+    coverage: dict | None,
+) -> list[dict]:
     if placeholders not in _MODES:
         raise ValueError("Unknown placeholder mode")
 
@@ -147,16 +195,25 @@ def compare_catalogs(
                     "detail": "Key is absent from base.",
                 }
             )
-        elif base[key].strip() and not target[key].strip():
-            findings.append(
-                {
-                    "code": "empty_translation",
-                    "key": key,
-                    "detail": "Target is blank but base is nonblank.",
-                }
-            )
-        elif placeholders != "none":
-            finding = _placeholder_finding(key, base[key], target[key], placeholders)
-            if finding is not None:
-                findings.append(finding)
+        else:
+            if coverage is not None:
+                coverage["shared_keys"] += 1
+            if base[key].strip() and not target[key].strip():
+                findings.append(
+                    {
+                        "code": "empty_translation",
+                        "key": key,
+                        "detail": "Target is blank but base is nonblank.",
+                    }
+                )
+                if coverage is not None:
+                    coverage["skipped_empty_translation_keys"].append(key)
+            elif placeholders != "none":
+                finding = _placeholder_finding(
+                    key, base[key], target[key], placeholders, coverage
+                )
+                if finding is not None:
+                    findings.append(finding)
+            elif coverage is not None:
+                coverage["not_checked_disabled_keys"].append(key)
     return findings
