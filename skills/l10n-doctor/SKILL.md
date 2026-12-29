@@ -1,6 +1,6 @@
 ---
 name: l10n-doctor
-description: Compare two explicit flat JSON catalogs or two supported simple Android strings.xml catalogs for an app or game using the offline Toris L10n Doctor CLI. Use before a translation release, localization PR, or CI preflight.
+description: Compare explicit flat JSON catalogs or supported simple Android strings.xml catalogs for an app or game using the offline Toris L10n Doctor CLI. Use before a translation release, localization PR, or CI preflight.
 ---
 
 # Localization preflight
@@ -11,7 +11,7 @@ supported placeholder differences. It is not an automatic translator.
 
 ## Inputs
 
-- An explicit base-language path and one explicit target-language path.
+- An explicit base-language path and one explicit target-language path (or 1–64 explicit, uniquely labeled targets for a count-only batch).
 - The source checkout containing `l10n_doctor`.
 - Optional known placeholder style: `named` for simple `{identifier}`, or
   `printf` for simple `%s`/`%d` and indexed equivalents. Otherwise use
@@ -59,6 +59,26 @@ change findings or exit status. It reveals all shared keys, not just findings.
 For Android input, coverage applies only after both files parse within the
 documented XML subset; an unsupported XML resource or encoding is an
 input error, not a skipped placeholder.
+
+For a requested multi-target release summary, supply only known target files
+with distinct explicit ASCII labels (1–64 characters, beginning with a
+letter or digit; letters, digits, hyphens and underscores only; unique
+ignoring case):
+
+```sh
+python -B -m l10n_doctor check-many --format json --base "BASE.json" --target ko-KR "KO.json" --target ja-JP "JA.json" --placeholders named --output json
+```
+
+This batch reads one base and each explicitly supplied target, and emits
+count-only rows sorted by label, not resource keys, placeholder signatures,
+paths or translation values. Do not discover folders or infer labels from
+filenames; use the format and scope the user selected. Counts sum per
+target comparison, not unique keys across locales. The same narrow
+placeholder coverage groups are always shown as counts; do not treat
+unsupported/disabled as verified or checked as correct. Any invalid catalog
+makes the entire batch exit 2 with no report. If detailed keys are needed,
+rerun only the relevant explicitly authorized pair with `check`.
+Choose non-sensitive labels when sharing batch results.
 
 ## Verify and report
 
