@@ -8,11 +8,12 @@ from pathlib import Path
 from typing import Optional, Sequence
 
 from . import __version__
+from .formats import apple_requested, format_choices
 from .parser import CatalogError, load_json_catalog
 from .policy import compare_catalogs, compare_with_placeholder_coverage
 
 
-def _parser(include_batch: bool = False) -> argparse.ArgumentParser:
+def _parser(include_batch: bool = False, formats: tuple = ("json", "android")) -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="l10n-doctor",
         description=("Check two or more explicit localization catalogs offline."
@@ -26,8 +27,9 @@ def _parser(include_batch: bool = False) -> argparse.ArgumentParser:
         # command to legacy check parsing: its usage/error bytes stay exact.
         commands.add_parser("check-many", help="Summarize checks for explicit target catalogs.")
         commands.add_parser("check-manifest", help="Use an explicit local batch manifest.")
-    check.add_argument("--format", required=True, choices=("json", "android"),
-                       help="Resource format (flat JSON or simple Android strings.xml).")
+    check.add_argument("--format", required=True, choices=formats,
+                       help=("Resource format (flat JSON, simple Android strings.xml, or Apple plain-text .strings)."
+                             if "apple" in formats else "Resource format (flat JSON or simple Android strings.xml)."))
     check.add_argument("--base", required=True, type=Path, metavar="PATH",
                        help="Reference language resource file.")
     check.add_argument("--target", required=True, type=Path, metavar="PATH",
@@ -118,13 +120,25 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     # Do not search arbitrary argv for a command-like word: a catalog path
     # or other argument may legitimately be named "check-many".
     root_help = tuple(arguments) in (("-h",), ("--help",), ("--h",), ("--he",), ("--hel",))
-    args = _parser(include_batch=root_help).parse_args(arguments)
+    formats = (format_choices(arguments[start + 1:], allow_abbrev=True)
+               if command == "check" else ("json", "android"))
+    # Python 3.9 argparse rejects a literal root "--" before a pair
+    # subcommand while newer releases accept it. Normalize that spelling
+    # only for the new Apple selection, preserving old version-specific
+    # legacy parsing/help/error behavior exactly.
+    pair_arguments = arguments
+    if start and command == "check" and apple_requested(arguments[start + 1:], allow_abbrev=True):
+        pair_arguments = arguments[start:]
+    args = _parser(include_batch=root_help, formats=formats).parse_args(pair_arguments)
     loader = load_json_catalog
     if args.format == "android":
         # Keep JSON's previous parser and avoid importing XML support until
         # expressly requested.
         from .android import load_android_catalog
         loader = load_android_catalog
+    elif args.format == "apple":
+        from .apple import load_apple_catalog
+        loader = load_apple_catalog
     try:
         base = loader(args.base)
     except CatalogError as exc:

@@ -9,6 +9,7 @@ import re
 import sys
 from typing import Callable, Sequence
 
+from .formats import format_choices
 from .parser import CatalogError, load_json_catalog
 from .policy import compare_with_placeholder_coverage
 
@@ -33,7 +34,7 @@ class _BatchParser(argparse.ArgumentParser):
         self.exit(2, "error: invalid check-many arguments; see check-many --help\n")
 
 
-def _parser() -> argparse.ArgumentParser:
+def _parser(formats: tuple = ("json", "android")) -> argparse.ArgumentParser:
     parser = _BatchParser(
         prog="l10n-doctor check-many",
         description="Summarize checks for explicit target catalogs; no resource keys or file paths in the report.",
@@ -41,7 +42,7 @@ def _parser() -> argparse.ArgumentParser:
     )
     # Collect the single-valued options too, so duplicates fail rather than
     # silently choose the last base, format or policy.
-    parser.add_argument("--format", required=True, action="append", choices=("json", "android"))
+    parser.add_argument("--format", required=True, action="append", choices=formats)
     parser.add_argument("--base", required=True, action="append", metavar="PATH")
     parser.add_argument(
         "--target", required=True, action="append", nargs=2, metavar=("LABEL", "PATH"),
@@ -213,7 +214,7 @@ def _diagnostic(message: str) -> int:
 
 
 def main(argv: Sequence[str]) -> int:
-    args = _parser().parse_args(argv)
+    args = _parser(format_choices(argv)).parse_args(argv)
     try:
         format_name = _one(args.format)
         base_value = _one(args.base)
@@ -227,6 +228,9 @@ def main(argv: Sequence[str]) -> int:
         if format_name == "android":
             from .android import load_android_catalog
             loader = load_android_catalog
+        elif format_name == "apple":
+            from .apple import load_apple_catalog
+            loader = load_apple_catalog
         report = build_batch_report(
             format_name=format_name, base_path=base_path,
             targets=targets, placeholders=placeholders, loader=loader,

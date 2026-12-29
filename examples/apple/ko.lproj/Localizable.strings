@@ -1,0 +1,7 @@
+/* Deliberately unfinished Korean translation for the release check. */
+"game.pause" = "";
+"game.score" = "점수: %s";
+"game.welcome" = "%@님, 환영합니다!";
+"menu.legacy" = "이전 메뉴";
+"help.controls" = "\"시작\"을 탭하세요.\n왼쪽\\오른쪽으로 스와이프하세요.";
+"game.badge" = "로켓 🚀";
