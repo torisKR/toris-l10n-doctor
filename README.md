@@ -649,6 +649,73 @@ If a maintainer or CI needs details for one failing locale, run the
 corresponding explicit `check` separately and keep the detailed report
 private. Do not treat exit 0 as runtime localization verification.
 
+## Build a portable single-file CLI locally
+
+If your app/game repository is separate from the source checkout, you can
+build a local source-only Python archive rather than copy the package
+directory or set `PYTHONPATH`. From a reviewed L10n Doctor checkout:
+
+```sh
+python -B scripts/build_zipapp.py --output ../l10n-doctor.pyz
+python -B ../l10n-doctor.pyz check --format json --base examples/en.json --target examples/ko-fixed.json --placeholders named --output json
+```
+
+The second command exits 0 with the existing clean pair JSON report.
+Move or copy that one archive into your project's tools directory, and
+invoke it from the app repository (for example):
+
+```sh
+python -B tools/l10n-doctor.pyz check-manifest translation-check.json --output json
+```
+
+It supports the same explicit commands, arguments, outputs, exit codes and
+relative path rules as `python -B -m l10n_doctor`, including Apple,
+Android plural-only and mixed-resource checks and offline HTML batch
+reports. A manifest still resolves its declared paths beside itself;
+direct catalog paths still resolve from the caller's working directory.
+See the [Python zip application format](https://docs.python.org/3.9/library/zipapp.html).
+The archive is Python source, **not** a standalone native executable:
+a suitable Python 3.9+ interpreter is required. Run it with Python as
+shown, not by relying on shell execution or a shebang. No package
+installation, interpreter bundle, dependency downloads, network or
+credentials are involved.
+
+Build behavior and limits:
+
+- Only one explicit new `--output` path is accepted. The basename is
+  a portable ASCII name starting with a letter or digit, using letters,
+  digits, dash, underscore or dots before the lowercase `.pyz` extension
+  (1–96 characters in the stem, excluding reserved device names).
+  The existing parent directory must be ordinary, not a direct link or
+  reparse point. Choose a new filename; no existing file, directory or
+  dangling link is replaced. The builder creates the complete temporary
+  file in that directory and publishes it with an exclusive hardlink.
+  **The output filesystem must support hardlinks.** If it does not,
+  the build refuses rather than fall back to a replacing rename or a
+  partly written final file. This is not a crash-durability guarantee.
+- The source location is the directory containing the builder's
+  `scripts/` parent, not the caller's cwd. An exact allowlist includes
+  the current runtime package's 14 Python files, the MIT `LICENSE`
+  and a fixed root `__main__.py` startup file. It does not search the
+  checkout, import its package when building, or bundle examples,
+  catalogs, caches, Git metadata, configuration or arbitrary other files.
+  All allowlisted source leaves must be ordinary regular single-link
+  files, not symlinks, reparse points or hardlinks. Each read is bounded
+  to 1 MiB, all allowlisted source bytes to 4 MiB total; the small fixed
+  bootstrap and ZIP headers are additional.
+- ZIP member names and ordering, timestamps, metadata and compression
+  method are fixed. Identical trusted source **bytes** produce identical
+  archive bytes across builds (including file mtime changes). Source
+  checkouts that transform line endings are different bytes. Review and
+  retain the source commit when sharing a built archive; this builder
+  does not validate arbitrary Python code, provide a signature or
+  publish a release or install anything.
+- The builder exits 0 on successful creation, or 2 with a concise
+  diagnostic on failure. It does not write to source files. Use trusted,
+  stationary source and destination directories; this is not a sandbox
+  for a concurrently changing or hostile filesystem. The application
+  inside preserves the normal read-only catalog and report contracts.
+
 ## CI and automation
 
 Run the command as a build-project preflight. It works offline; don't pass
@@ -734,6 +801,13 @@ no external account or model is required by the tool.
   `.xcstrings`·`.stringsdict`·UTF-16 파일과 Xcode 런타임은 지원하지
   않습니다. Apple `%@` 형식은 기존 printf 검사에서 미지원으로
   표시되므로 실제 앱에서 별도 검증해야 합니다.
+- 별도 앱 저장소에서는 검토한 소스에서
+  `python -B scripts/build_zipapp.py --output ../l10n-doctor.pyz`로
+  하나의 로컬 실행 파일을 만들 수 있습니다. Python 3.9 이상에서
+  `python -B l10n-doctor.pyz` 뒤에 기존 명령을 그대로 사용합니다.
+  외부 설치나 의존성이 없고, 입력 카탈로그·캐시·Git 메타데이터는
+  포함하지 않습니다. 새 출력 파일만 만들며 원본은 변경하지 않습니다.
+  출력 파일시스템은 하드링크를 지원해야 합니다.
 - 플레이스홀더 검사는 기본적으로 꺼져 있습니다. 프로젝트 문법에 맞춰
   `named` 또는 `printf`를 선택하고, 미지원 문법은 해당 키의
   플레이스홀더 검사에서 생략되는 점에 유의하세요.
