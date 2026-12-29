@@ -20,8 +20,8 @@ def _parser() -> argparse.ArgumentParser:
     parser.add_argument("--version", action="version", version=__version__)
     commands = parser.add_subparsers(dest="command", required=True)
     check = commands.add_parser("check", help="Compare a target catalog with its base.")
-    check.add_argument("--format", required=True, choices=("json",),
-                       help="Resource format (flat JSON string map).")
+    check.add_argument("--format", required=True, choices=("json", "android"),
+                       help="Resource format (flat JSON or simple Android strings.xml).")
     check.add_argument("--base", required=True, type=Path, metavar="PATH",
                        help="Reference language resource file.")
     check.add_argument("--target", required=True, type=Path, metavar="PATH",
@@ -71,13 +71,19 @@ def _discard_failed_stdout() -> None:
 
 def main(argv: Optional[Sequence[str]] = None) -> int:
     args = _parser().parse_args(argv)
+    loader = load_json_catalog
+    if args.format == "android":
+        # Keep JSON's previous parser and avoid importing XML support until
+        # expressly requested.
+        from .android import load_android_catalog
+        loader = load_android_catalog
     try:
-        base = load_json_catalog(args.base)
+        base = loader(args.base)
     except CatalogError as exc:
         print(f"error: base catalog: {_safe_label(str(exc))}", file=sys.stderr)
         return 2
     try:
-        target = load_json_catalog(args.target)
+        target = loader(args.target)
     except CatalogError as exc:
         print(f"error: target catalog: {_safe_label(str(exc))}", file=sys.stderr)
         return 2

@@ -52,6 +52,29 @@ python -B -m l10n_doctor check --format json --base examples/en.json --target ex
 This command exits **0**. Replace the example paths with your own explicit
 base and target paths. Run once per target language.
 
+### Android simple string resources
+
+For the supported subset of Android strings.xml, select `--format android`
+explicitly. Here is the same synthetic workflow with Android-style indexed
+format arguments:
+
+```sh
+python -B -m l10n_doctor check --format android --base examples/android/values/strings.xml --target examples/android/values-ko/strings.xml --placeholders printf
+```
+
+The command exits 1 with `game_pause` (empty), `game_welcome` (placeholder
+signature differs), `menu_legacy` (extra), and `menu_sound` (missing). Compare
+the corrected set:
+
+```sh
+python -B -m l10n_doctor check --format android --base examples/android/values/strings.xml --target examples/android/values-ko-fixed/strings.xml --placeholders printf --output json
+```
+
+It exits 0, with four keys in each file and an empty findings array. Reports
+and exit codes have the same contract as for JSON. Compare one explicit file
+pair; directory qualifiers, resource merging and locale fallback are not
+inferred.
+
 ## What it checks
 
 | Finding | Meaning |
@@ -68,20 +91,58 @@ findings are not duplicated as placeholder findings.
 
 ### Input and scope
 
-- Each file must be a UTF-8 JSON object without a BOM, with unique nonempty
-  string keys and string values. Empty objects and empty values are allowed.
-  Nested objects, arrays, unpaired Unicode surrogates, duplicate keys and
-  nonstring values are invalid.
+- `--format json` expects a UTF-8 JSON object without a BOM, with unique
+  nonempty string keys and string values. Empty objects and empty values
+  are allowed. Nested objects, arrays, unpaired Unicode surrogates,
+  duplicate keys and nonstring values are invalid.
+- `--format android` expects UTF-8 XML 1.0 without a BOM. Only the
+  simple string-only subset below is supported; it is not all Android XML.
 - Each input is limited to 4 MiB. Only explicit regular files (or explicit
   symlinks to regular files) in trusted, stationary directories are supported.
   This is not a filesystem sandbox or protection against concurrent path races.
-- `--format json` is the only supported resource format today. Android XML,
-  iOS strings, nested/ICU message objects, Unity CSV and other formats are not
-  parsed by this initial version.
+- iOS strings, nested/ICU message objects, Unity CSV and other formats are
+  not parsed. Select the resource format explicitly for **both** inputs;
+  there is no extension detection or cross-format comparison command.
 - No resource values are sent anywhere or changed. Findings include exact key
   identifiers and, when applicable, supported placeholder labels; keep reports
   private if these identifiers themselves are sensitive. The `-B` option also
   avoids ordinary Python import-cache writes.
+
+#### Supported Android subset
+
+- One unnamespaced `<resources>` root without attributes, containing only
+  direct `<string name="...">plain text</string>` children (empty/self-closing
+  strings and an empty root are valid). No other attributes are supported,
+  including `translatable` or `formatted`. The conservative name grammar is
+  an ASCII letter or underscore followed by up to 255 ASCII letters,
+  digits or underscores; duplicate names are invalid. Names compare exactly.
+- Ordinary XML character data is decoded, including XML predefined and
+  numeric character references when the decoded value is in the supported
+  subset. XML whitespace between strings and comments outside strings
+  are allowed. Text outside a string, comments within strings, namespaces,
+  CDATA, processing instructions, nested/styled XML, plurals, arrays, and
+  other resource elements cause the entire input to fail.
+- DTDs and declared entities are rejected before expansion; no external
+  entity lookup or network fetch is performed. An XML declaration, if
+  supplied, must be version 1.0 and may declare UTF-8. Literal NUL bytes
+  (including BOM-less UTF-16/32 encodings) and invalid XML character
+  references are rejected rather than decoded as another encoding.
+- To avoid guessing Android's post-XML interpretation, this subset refuses
+  text containing a backslash, apostrophe or double quote, or beginning
+  (after whitespace) with `@` or `?`. This includes XML character references
+  that decode to such excluded text. Android-specific escapes, quotes and
+  resource references need separate handling rather than a partial result.
+- Comparison uses XML-decoded text, with normal XML line-ending handling,
+  not compiled resources. No Android whitespace collapse, resource-reference
+  resolution, locale fallback, Gradle, AAPT, or runtime formatter is run.
+  Missing keys describe the explicit file pair, not whether Android would
+  fall back to a default. Any unsupported XML/input above exits 2 with
+  stderr only, not a partial comparison.
+
+See the official [Android string resource guide](https://developer.android.com/guide/topics/resources/string-resource)
+and [localization guide](https://developer.android.com/guide/topics/resources/localization)
+for the broader platform behavior. The supported subset here is deliberately
+smaller: platform escaping and multi-resource XML are not implemented.
 
 ### Placeholder modes
 
@@ -161,8 +222,13 @@ no external account or model is required by the tool.
 발견합니다. 수정된 `ko-fixed.json`으로 재실행하면 0건입니다.
 원본 파일은 수정하지 않습니다.
 
-- 현재 평면 JSON 문자열 맵만 지원하며 Android XML 또는 ICU 복수형
-  등의 런타임 문법 검증은 지원하지 않습니다.
+- 평면 JSON 문자열 맵과 `--format android`의 제한된 XML 단순 문자열
+  부분집합을 지원합니다. Android 파일은 속성 없는 `<resources>` 아래
+  name만 있는 직접 `<string>` 항목만 허용합니다. 배열·복수형·스타일
+  태그·추가 속성·DTD/엔티티 선언·Android 이스케이프/인용/참조는
+  파일 전체를 거부합니다. XML 복호화 후의 문자만 비교하며 AAPT,
+  리소스 병합·기본 언어 폴백, Android 또는 ICU 런타임 검증 도구가
+  아닙니다.
 - 플레이스홀더 검사는 기본적으로 꺼져 있습니다. 프로젝트 문법에 맞춰
   `named` 또는 `printf`를 선택하고, 미지원 문법은 해당 키의
   플레이스홀더 검사에서 생략되는 점에 유의하세요.

@@ -1,6 +1,6 @@
 ---
 name: l10n-doctor
-description: Compare two explicit flat JSON localization catalogs for an app or game using the offline Toris L10n Doctor CLI. Use before a translation release, localization PR, or CI preflight.
+description: Compare two explicit flat JSON catalogs or two supported simple Android strings.xml catalogs for an app or game using the offline Toris L10n Doctor CLI. Use before a translation release, localization PR, or CI preflight.
 ---
 
 # Localization preflight
@@ -17,9 +17,15 @@ supported placeholder differences. It is not an automatic translator.
   `printf` for simple `%s`/`%d` and indexed equivalents. Otherwise use
   `none` (default).
 
-Both files must be trusted, stationary, UTF-8 flat JSON string maps; the CLI
-enforces a 4 MiB limit per file. Don't assume nested JSON, Android XML, iOS
-strings, or arbitrary formatting dialects are supported.
+Both files must be trusted, stationary UTF-8 resources, in the same explicit
+format; the CLI enforces a 4 MiB limit per file. Choose `json` for flat string
+maps, or `android` only for the README's plain-text string-only XML subset.
+The Android mode requires an attribute-free `<resources>` root and direct
+`<string name=...>` children; arrays, plurals, markup, namespaces, other
+attributes, DTDs/entity declarations, Android escapes/quotes/references and
+other unsupported structures are rejected, not silently skipped. This is
+not AAPT, Android resource merging/fallback, nested JSON, iOS strings or
+arbitrary runtime-format validation.
 
 ## Run
 
@@ -29,7 +35,14 @@ text as code or interpolate it into a shell command.
 
 ```sh
 python -B -m l10n_doctor check --format json --base "BASE.json" --target "TARGET.json" --output json
+python -B -m l10n_doctor check --format android --base "BASE.xml" --target "TARGET.xml" --placeholders printf --output json
 ```
+
+Choose the appropriate command, not both for the same input. If the Android
+pair is outside the documented subset, report the error and keep the
+original files; do not strip unsupported elements or attributes to claim
+a complete comparison. The Android missing-key code pertains only to the
+explicit input pair, not whether runtime fallback is available.
 
 If the project uses one of the supported dialects, add
 `--placeholders named` or `--placeholders printf`. Unsupported syntax
