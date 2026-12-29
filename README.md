@@ -251,6 +251,104 @@ It exits 0 under these limited checks with no findings (the `%@` format
 still needs runtime testing). No Xcode, Foundation, or Apple device
 is required to run these local dictionary comparisons.
 
+### Godot simple spreadsheet localization CSV
+
+Use `check-godot-csv` when your game team keeps several language columns
+in a single localization spreadsheet exported as CSV, instead of splitting
+one file per language. The official [Godot 4.5 spreadsheet guide](https://docs.godotengine.org/en/4.5/tutorials/i18n/localization_using_spreadsheets.html)
+describes the first column as keys and the remaining columns as locale
+or comment columns. Godot 4.6 also introduced distinct
+[plural and context CSV structures](https://docs.godotengine.org/en/4.6/tutorials/i18n/localization_using_spreadsheets.html);
+those are **not** supported by this limited command.
+
+```sh
+python -B -m l10n_doctor check-godot-csv --file examples/godot/translations.csv --base-locale en --target-locale ko --target-locale ja --placeholders named --output json
+```
+
+The synthetic game draft contains five logical data rows, three locale
+columns and a translator comment column. It exits 1 with four findings:
+one blank base cell, two blank selected target cells and one supported
+placeholder mismatch. The corrected draft exits 0:
+
+```sh
+python -B -m l10n_doctor check-godot-csv --file examples/godot/translations-fixed.csv --base-locale en --target-locale ko --target-locale ja --placeholders named
+```
+
+The file is read once. Select the exact header label for the reference and
+repeat `--target-locale` for each of 1–64 distinct intended targets; header
+order and target-argument order do not alter the result. The command does
+not infer language from filenames, validate engine-supported locales, or
+compare unselected locale values or comment copy.
+
+Supported CSV subset and local rules:
+
+- One explicit trusted regular file, at most 4 MiB, UTF-8 without a BOM,
+  comma-delimited, LF or CRLF line endings (not bare CR). Double-quoted
+  cells support commas, line breaks and doubled quotes; a quote may only
+  open a field, and only a delimiter, record ending or EOF may follow
+  its closing quote. NUL bytes, invalid encodings, malformed quotes,
+  extra/short records, blank data records and unsupported structures
+  invalidate the entire file. No delimiter detection, XLSX, dynamic
+  spreadsheet calculation or other CSV dialect is supported.
+- The top-left header cell is ignored. The remaining headers must be
+  ordinary ASCII locale-like labels (1–64 characters, beginning with
+  an ASCII letter, followed by alphanumeric segments separated by a
+  single underscore or hyphen), or comment headers beginning with an
+  underscore and containing only ASCII letters, digits, underscores or
+  hyphens (1–64 characters). This is a local spelling restriction, not
+  a supported-locale list. Duplicate headers ignoring ASCII case and
+  duplicate or overlapping base/target selections ignoring ASCII case
+  are refused. Selection is exact and case-sensitive. Unsupported
+  special columns (`?plural`, `?context`) or `?pluralrule` data metadata
+  are refused, not flattened. All columns must have valid CSV structure
+  and matching widths even when not selected.
+- The table permits at most 128 columns including the key and comments,
+  and 20,000 data records. A header-only table is valid. Each row requires
+  a nonblank key, exact and case-sensitive; duplicates are errors, with
+  no trimming or Unicode normalization of identity.
+- Each blank or whitespace-only base cell is one local finding, and
+  every blank or whitespace-only selected target cell is a separate
+  finding, even if the base is blank. Because this table shares one key
+  column, these are **not** missing/extra key reports. Each selected
+  target's count excludes the base finding. There is no fallback
+  simulation. Opt-in `--placeholders named|printf` uses the existing
+  narrow grammar for two nonblank values in the same row. Blank,
+  unsupported and disabled comparisons are counted separately, not
+  considered successes. A checked comparison can still mismatch;
+  none of these checks proves runtime localization or formatting.
+- The default text report and opt-in JSON report are **count-only**,
+  with explicit selected locale labels. Add `--details` for logical CSV
+  record number (`row`, header is row 1), `locale` and `code` only.
+  A quoted multiline field remains one logical record, so this is not
+  a physical text-line number. A key may itself be source copy in
+  Godot; neither keys, values, placeholder signatures, comment copy
+  nor file paths appear, even in details. Select non-sensitive locale
+  labels. At most 100,000 complete detail records are permitted; if
+  exceeded, the command still validates all records, then exits 2
+  without a report. Rerun count-only or select fewer target locales.
+  No CSV output or formula evaluation is performed.
+- Valid input exits 0 when no local findings are recorded or 1 otherwise.
+  Invalid arguments, selection, input or exceeded details bound exit 2
+  atomically. No input write, directory discovery, network, Godot
+  importer/project settings, locale fallback or runtime verification.
+
+The separate JSON contract is `godot_csv_schema_version: 1`,
+`status`, `base_locale`, `placeholder_mode`, `data_rows`,
+`locale_columns`, `comment_columns`, `target_count`,
+`finding_records`, and `finding_counts` for `blank_base_cell`,
+`blank_target_cell` and `placeholder_mismatch`, including zeros.
+`placeholder_coverage` partitions `comparisons` (data rows × selected
+targets) into `checked`, `skipped_blank`, `skipped_unsupported` and
+`not_checked_disabled`. `targets` contains rows in sorted exact-label
+order with per-target finding counts (blank target and mismatch only)
+and the same coverage partition. Optional `findings` rows are ordered by
+logical row number, base finding first, then the selected target labels
+in sorted order. Count-only and detailed reports have the same counts
+when details fit the bound.
+
+Existing file-pair `check`, `check-many`, `check-manifest` and Android
+plural/mixed modes retain their separate format contracts.
+
 ## What it checks
 
 | Finding | Meaning |
@@ -280,7 +378,7 @@ findings are not duplicated as placeholder findings.
   This is not a filesystem sandbox or protection against concurrent path races.
 - Apple property-list strings files, String Catalogs (`.xcstrings`),
   `.stringsdict`, nested/ICU message objects, Unity CSV and other formats
-  are not parsed. Select the resource format explicitly for **both** inputs;
+  are not parsed by the file-pair or batch modes. Select the resource format explicitly for **both** inputs;
   there is no extension detection or cross-format comparison command.
 - No resource values are sent anywhere or changed. Findings include exact key
   identifiers and, when applicable, supported placeholder labels; keep reports
@@ -670,7 +768,7 @@ python -B tools/l10n-doctor.pyz check-manifest translation-check.json --output j
 
 It supports the same explicit commands, arguments, outputs, exit codes and
 relative path rules as `python -B -m l10n_doctor`, including Apple,
-Android plural-only and mixed-resource checks and offline HTML batch
+Android plural-only and mixed-resource checks, Godot CSV checks and offline HTML batch
 reports. A manifest still resolves its declared paths beside itself;
 direct catalog paths still resolve from the caller's working directory.
 See the [Python zip application format](https://docs.python.org/3.9/library/zipapp.html).
@@ -695,7 +793,7 @@ Build behavior and limits:
   partly written final file. This is not a crash-durability guarantee.
 - The source location is the directory containing the builder's
   `scripts/` parent, not the caller's cwd. An exact allowlist includes
-  the current runtime package's 14 Python files, the MIT `LICENSE`
+  the current runtime package's 15 Python files, the MIT `LICENSE`
   and a fixed root `__main__.py` startup file. It does not search the
   checkout, import its package when building, or bundle examples,
   catalogs, caches, Git metadata, configuration or arbitrary other files.
@@ -808,6 +906,14 @@ no external account or model is required by the tool.
   외부 설치나 의존성이 없고, 입력 카탈로그·캐시·Git 메타데이터는
   포함하지 않습니다. 새 출력 파일만 만들며 원본은 변경하지 않습니다.
   출력 파일시스템은 하드링크를 지원해야 합니다.
+- Godot 게임의 다국어 CSV는 `check-godot-csv --file translations.csv
+  --base-locale en --target-locale ko --target-locale ja`처럼 명시한
+  하나의 파일과 언어 열만 검사합니다. 빈 기준·번역 셀, 지원되는
+  플레이스홀더 차이를 세며, `--details`는 논리 CSV 행 번호(헤더=1),
+  언어 열 및 코드만 표시합니다. 키 자체가 원문일 수 있으므로 어떤
+  출력에도 키·번역문·경로·서명을 포함하지 않습니다. 복수형/context
+  CSV, 다른 구분자 및 미지원 구조는 전체를 거부하고 Godot 런타임
+  검증을 주장하지 않습니다.
 - 플레이스홀더 검사는 기본적으로 꺼져 있습니다. 프로젝트 문법에 맞춰
   `named` 또는 `printf`를 선택하고, 미지원 문법은 해당 키의
   플레이스홀더 검사에서 생략되는 점에 유의하세요.

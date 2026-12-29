@@ -179,6 +179,30 @@ def checked_mixed_android_examples():
     print("Mixed Android README example: eight typed findings, corrected pair clean, inputs unchanged.")
 
 
+def checked_godot_examples():
+    paths = [EXAMPLES / "godot" / name for name in ("translations.csv","translations-fixed.csv")]
+    before = [(p.read_bytes(),p.stat().st_mtime_ns) for p in paths]
+    for path,status,counts in (
+        (paths[0],1,{"blank_base_cell":1,"blank_target_cell":2,"placeholder_mismatch":1}),
+        (paths[1],0,{"blank_base_cell":0,"blank_target_cell":0,"placeholder_mismatch":0}),
+    ):
+        args = [sys.executable,"-B","-m","l10n_doctor","check-godot-csv","--file",str(path),
+                "--base-locale","en","--target-locale","ko","--target-locale","ja","--placeholders","named"]
+        result = subprocess.run(args+["--output","json"],cwd=ROOT,capture_output=True,timeout=20)
+        if result.returncode!=status or result.stderr:
+            raise RuntimeError("Unexpected Godot CSV example exit")
+        report=json.loads(result.stdout)
+        if (report["finding_counts"]!=counts or report["finding_records"]!=sum(counts.values()) or
+                report["data_rows"]!=5 or report["target_count"]!=2 or "findings" in report):
+            raise RuntimeError("Unexpected Godot CSV count-only report")
+        text=subprocess.run(args,cwd=ROOT,capture_output=True,timeout=20)
+        if text.returncode!=status or text.stderr or f"Finding records: {sum(counts.values())}".encode() not in text.stdout:
+            raise RuntimeError("Unexpected Godot CSV text example")
+    if [(p.read_bytes(),p.stat().st_mtime_ns) for p in paths]!=before:
+        raise RuntimeError("Godot CSV example inputs modified")
+    print("Godot README example: four cell findings, corrected multilingual CSV clean, inputs unchanged.")
+
+
 def main():
     before = [(p.read_bytes(), p.stat().st_mtime_ns) for p in FILES]
     checked_run("ko.json", 1, [
@@ -207,6 +231,7 @@ def main():
     checked_apple_examples()
     checked_plural_examples()
     checked_mixed_android_examples()
+    checked_godot_examples()
 
 
 if __name__ == "__main__":

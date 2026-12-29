@@ -29,6 +29,7 @@ def _parser(include_batch: bool = False, formats: tuple = ("json", "android")) -
         commands.add_parser("check-manifest", help="Use an explicit local batch manifest.")
         commands.add_parser("check-plurals", help="Check explicit simple Android plural resources.")
         commands.add_parser("check-android-mixed", help="Check simple strings and plurals in the same Android file.")
+        commands.add_parser("check-godot-csv", help="Check explicit locale columns in a simple Godot CSV table.")
     check.add_argument("--format", required=True, choices=formats,
                        help=("Resource format (flat JSON, simple Android strings.xml, or Apple plain-text .strings)."
                              if "apple" in formats else "Resource format (flat JSON or simple Android strings.xml)."))
@@ -122,6 +123,9 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     if command == "check-android-mixed":
         from .mixed_cli import main as mixed_main
         return mixed_main(arguments[start + 1:])
+    if command == "check-godot-csv":
+        from .godot_csv import main as godot_main
+        return godot_main(arguments[start + 1:])
     # The extra help-only command appears only when standalone root help
     # was requested. Every other non-batch invocation, including malformed
     # root flags before a legacy command, uses the unchanged original parser.
