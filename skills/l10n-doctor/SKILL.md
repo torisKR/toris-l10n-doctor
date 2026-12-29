@@ -163,6 +163,27 @@ or paths. Unsupported types (including arrays), structure or malformed
 arguments/files cause atomic exit 2. Use the README for exact scope.
 Do not claim fallback, locale rules, AAPT or runtime verification.
 
+## Portable local CLI
+
+If a reviewed `l10n-doctor.pyz` built from this project is already
+available, use `python -B PATH/l10n-doctor.pyz` followed by the same
+literal commands and arguments. Input paths have exactly the same
+semantics; the archive does not contain user catalogs or a Python
+interpreter. Do not run an archive from an unverified party.
+
+When explicitly asked to create a reusable local copy, run the vetted
+source checkout's builder with one fresh explicit path in an existing
+trusted hardlink-capable directory:
+
+```sh
+python -B scripts/build_zipapp.py --output "../l10n-doctor.pyz"
+```
+
+Do not overwrite an existing archive, include extra files, install
+dependencies, or publish releases. See the README for the fixed source
+allowlist, size limits and reproducibility scope. Building is a separate
+local file-creation action; ordinary localization scans remain read-only.
+
 ## Verify and report
 
 - Exit 0: zero findings under the checks performed. Report the scope and
