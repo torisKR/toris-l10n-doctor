@@ -1,0 +1,7 @@
+/* Corrected synthetic Korean catalog. */
+"game.pause" = "일시 정지";
+"game.score" = "점수: %d";
+"game.welcome" = "%@님, 환영합니다!";
+"menu.sound" = "소리";
+"help.controls" = "\"시작\"을 탭하세요.\n왼쪽\\오른쪽으로 스와이프하세요.";
+"game.badge" = "로켓 🚀";
