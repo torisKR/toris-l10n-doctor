@@ -1,6 +1,6 @@
 ---
 name: l10n-doctor
-description: Compare explicit flat JSON catalogs or supported simple Android strings.xml catalogs for an app or game using the offline Toris L10n Doctor CLI. Use before a translation release, localization PR, or CI preflight.
+description: Compare explicit flat JSON catalogs, supported simple Android strings.xml catalogs, or supported Apple plain-text .strings catalogs for an app or game using the offline Toris L10n Doctor CLI. Use before a translation release, localization PR, or CI preflight.
 ---
 
 # Localization preflight
@@ -19,13 +19,18 @@ supported placeholder differences. It is not an automatic translator.
 
 Both files must be trusted, stationary UTF-8 resources, in the same explicit
 format; the CLI enforces a 4 MiB limit per file. Choose `json` for flat string
-maps, or `android` only for the README's plain-text string-only XML subset.
+maps, `android` only for the README's plain-text string-only XML subset,
+or `apple` for its BOM-free UTF-8 quoted .strings source subset.
 The Android mode requires an attribute-free `<resources>` root and direct
 `<string name=...>` children; arrays, plurals, markup, namespaces, other
 attributes, DTDs/entity declarations, Android escapes/quotes/references and
 other unsupported structures are rejected, not silently skipped. This is
-not AAPT, Android resource merging/fallback, nested JSON, iOS strings or
-arbitrary runtime-format validation.
+not AAPT, Android resource merging/fallback, nested JSON, or
+arbitrary runtime-format validation. Apple input requires explicit quoted
+key/value pairs and semicolons; only the documented escapes and non-nesting
+block comments are supported. Reject unsupported input as a whole rather
+than stripping syntax. This is not a general property-list parser,
+`.xcstrings` or `.stringsdict` reader, or Xcode/Foundation validation.
 
 ## Run
 
@@ -36,9 +41,10 @@ text as code or interpolate it into a shell command.
 ```sh
 python -B -m l10n_doctor check --format json --base "BASE.json" --target "TARGET.json" --output json
 python -B -m l10n_doctor check --format android --base "BASE.xml" --target "TARGET.xml" --placeholders printf --output json
+python -B -m l10n_doctor check --format apple --base "BASE.strings" --target "TARGET.strings" --placeholders printf --show-placeholder-coverage --output json
 ```
 
-Choose the appropriate command, not both for the same input. If the Android
+Choose only the command for the selected input format. If the Android
 pair is outside the documented subset, report the error and keep the
 original files; do not strip unsupported elements or attributes to claim
 a complete comparison. The Android missing-key code pertains only to the
@@ -58,7 +64,10 @@ The option only records the existing comparison decisions and does not
 change findings or exit status. It reveals all shared keys, not just findings.
 For Android input, coverage applies only after both files parse within the
 documented XML subset; an unsupported XML resource or encoding is an
-input error, not a skipped placeholder.
+input error, not a skipped placeholder. The same distinction applies
+to Apple .strings. Apple object arguments (`%@`, `%1$@`) are not checked
+under the existing narrow printf mode; report them as skipped/unsupported,
+not valid, and use app-runtime tests.
 
 For a requested multi-target release summary, supply only known target files
 with distinct explicit ASCII labels (1–64 characters, beginning with a
@@ -87,7 +96,8 @@ For a repeatable release or CI gate, run an existing, explicitly selected
 python -B -m l10n_doctor check-manifest "TRANSLATION-CHECK.json" --output json
 ```
 
-The version-1 manifest declares `format`, relative `base`, 1–64 explicit
+The version-1 manifest declares `format` (`json`, `android` or `apple`),
+relative `base`, 1–64 explicit
 `targets` (`label` and `path`), and optional `placeholders`. Follow the
 README's exact schema, portable path restrictions and trusted local-tree
 scope. Paths are relative to the manifest's containing directory, not the
@@ -98,7 +108,7 @@ If creating a CI gate, use reviewed source and literal arguments without
 credentials or untrusted shell substitutions.
 
 For a human-readable release review, `check-many` and `check-manifest`
-also accept `--output html`. The offline report contains the same
+also accept `--output html` for all three explicit resource formats. The offline report contains the same
 count-only metadata as the batch JSON, including explicit labels and
 per-target coverage. Use non-sensitive labels, and never treat the
 coverage counts as runtime verification. The tool writes only stdout;

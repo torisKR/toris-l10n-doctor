@@ -143,7 +143,8 @@ def load_manifest(path: Path) -> tuple[str, str, Path, list[tuple[str, Path]]]:
         raise ManifestError("manifest schema_version must be the integer 1")
     format_name = data["format"]
     placeholders = data.get("placeholders", "none")
-    if type(format_name) is not str or format_name not in ("json", "android"):
+    if type(format_name) is not str or format_name not in ("json", "android", "apple"):
+        # Retain the existing fixed diagnostic for legacy invalid manifests.
         raise ManifestError("manifest format must be json or android")
     if type(placeholders) is not str or placeholders not in ("none", "named", "printf"):
         raise ManifestError("manifest placeholders must be none, named or printf")
@@ -177,10 +178,12 @@ class _ManifestArgumentParser(argparse.ArgumentParser):
         self.exit(2, "error: invalid check-manifest arguments; see check-manifest --help\n")
 
 
-def _parser(include_html: bool = True) -> argparse.ArgumentParser:
+def _parser(include_html: bool = False, apple_help: bool = False) -> argparse.ArgumentParser:
     parser = _ManifestArgumentParser(
         prog="l10n-doctor check-manifest", allow_abbrev=False,
-        description="Run a compact batch check from one explicit local JSON manifest.",
+        description=("Run a compact batch check from one explicit local JSON manifest; "
+                     "format: json, android or apple." if apple_help
+                     else "Run a compact batch check from one explicit local JSON manifest."),
     )
     parser.add_argument("manifest", metavar="PATH")
     parser.add_argument("--output", action="append",
@@ -189,7 +192,8 @@ def _parser(include_html: bool = True) -> argparse.ArgumentParser:
 
 
 def main(argv: Sequence[str]) -> int:
-    args = _parser().parse_args(argv)
+    args = _parser(include_html=batch._html_requested(argv),
+                   apple_help=tuple(argv) in (("-h",), ("--help",))).parse_args(argv)
     try:
         if not args.manifest:
             raise ManifestError("manifest path must not be empty")

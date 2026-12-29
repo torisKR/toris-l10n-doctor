@@ -1,0 +1,7 @@
+/* Synthetic mobile arcade game menu and score screen. */
+"game.pause" = "Pause";
+"game.score" = "Score: %d";
+"game.welcome" = "Welcome, %@!";
+"menu.sound" = "Sound";
+"help.controls" = "Tap \"Start\".\nSwipe left\\right.";
+"game.badge" = "Rocket \UD83D\UDE80";

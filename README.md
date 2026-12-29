@@ -75,6 +75,30 @@ and exit codes have the same contract as for JSON. Compare one explicit file
 pair; directory qualifiers, resource merging and locale fallback are not
 inferred.
 
+### Apple plain-text string resources
+
+For an app or game using manually managed iOS or macOS
+`Localizable.strings` source files, select `--format apple` explicitly.
+The included synthetic arcade game's Korean draft has intentional findings:
+
+```sh
+python -B -m l10n_doctor check --format apple --base examples/apple/en.lproj/Localizable.strings --target examples/apple/ko.lproj/Localizable.strings --placeholders printf --show-placeholder-coverage --output json
+```
+
+It exits 1: `game.pause` is blank, `game.score` has a supported placeholder
+mismatch, `menu.legacy` is extra, and `menu.sound` is missing. The
+`game.welcome` key uses Apple's `%@`, which is **not** part of this
+tool's printf grammar; coverage marks it unsupported, not verified.
+Check the corrected synthetic catalog:
+
+```sh
+python -B -m l10n_doctor check --format apple --base examples/apple/en.lproj/Localizable.strings --target examples/apple/ko-fixed.lproj/Localizable.strings --placeholders printf
+```
+
+It exits 0 under these limited checks with no findings (the `%@` format
+still needs runtime testing). No Xcode, Foundation, or Apple device
+is required to run these local dictionary comparisons.
+
 ## What it checks
 
 | Finding | Meaning |
@@ -97,11 +121,14 @@ findings are not duplicated as placeholder findings.
   duplicate keys and nonstring values are invalid.
 - `--format android` expects UTF-8 XML 1.0 without a BOM. Only the
   simple string-only subset below is supported; it is not all Android XML.
+- `--format apple` expects BOM-free UTF-8 quoted key/value pairs in the
+  plain-text `.strings` subset below; no compiled resource formats.
 - Each input is limited to 4 MiB. Only explicit regular files (or explicit
   symlinks to regular files) in trusted, stationary directories are supported.
   This is not a filesystem sandbox or protection against concurrent path races.
-- iOS strings, nested/ICU message objects, Unity CSV and other formats are
-  not parsed. Select the resource format explicitly for **both** inputs;
+- Apple property-list strings files, String Catalogs (`.xcstrings`),
+  `.stringsdict`, nested/ICU message objects, Unity CSV and other formats
+  are not parsed. Select the resource format explicitly for **both** inputs;
   there is no extension detection or cross-format comparison command.
 - No resource values are sent anywhere or changed. Findings include exact key
   identifiers and, when applicable, supported placeholder labels; keep reports
@@ -143,6 +170,49 @@ See the official [Android string resource guide](https://developer.android.com/g
 and [localization guide](https://developer.android.com/guide/topics/resources/localization)
 for the broader platform behavior. The supported subset here is deliberately
 smaller: platform escaping and multi-resource XML are not implemented.
+
+#### Supported Apple subset
+
+This intentionally narrow reader follows the quoted source-file style in
+Apple's [String Resources guide](https://developer.apple.com/library/archive/documentation/Cocoa/Conceptual/LoadingResources/Strings/Strings.html).
+It does not implement the general OpenStep property-list grammar or
+Apple's complete runtime/resource handling.
+
+- BOM-free UTF-8 only. Each entry is a double-quoted nonempty key, an
+  equals sign, a double-quoted value, and a semicolon. Empty catalogs
+  (including comment-only files) and empty values are allowed. Punctuation
+  inside a quoted string is literal; comments are not parsed inside strings.
+- Space, tab, CR, LF and non-nesting `/* ... */` comments are allowed
+  between tokens. Unterminated comments, line comments (`//` outside
+  strings), unquoted or single-quoted tokens, implicit values such as
+  `"key";`, missing separators, lists, dictionaries, and XML or binary
+  property lists are refused.
+- Inside a quoted token, supported escapes are `\"`, `\\`, `\n`, `\r`,
+  `\t`, and uppercase `\U` followed by exactly four ASCII hex digits.
+  Each Unicode escape consumes four digits as a UTF-16 code unit (any
+  following digit is ordinary text). An adjacent escaped high/low surrogate
+  pair becomes its Unicode scalar; an unpaired surrogate is invalid.
+  Literal Unicode text is supported. All other escapes, raw line breaks,
+  raw tab/control characters inside strings, raw Unicode line/paragraph
+  separators inside strings, and decoded C0/C1 controls other than CR, LF
+  and tab are refused. NUL or other disallowed control characters are
+  refused even in comments. No UTF-16/32, BOM, or automatic encoding guesses.
+- Keys compare **after** escape decoding, with no trimming, case folding
+  or Unicode normalization. Two distinct source spellings of the same
+  decoded key are duplicates and invalidate the whole file. Invalid or
+  unsupported syntax produces exit 2 and no partial report.
+- No resource-table merging, bundle discovery, locale fallback, Xcode
+  compilation, String Catalog extraction, or runtime formatter is run.
+  Apple's `%@`, positional object arguments such as `%1$@`, and other
+  unsupported format specifiers are skipped under the existing `printf`
+  policy. Use `--show-placeholder-coverage` (count-only in batch) to
+  identify such unverified comparisons, and validate with the actual app.
+
+The format is selected explicitly, not inferred from filename extension.
+As with JSON/Android, the reader accepts trusted explicit regular files
+or explicit symlinks to regular files, with the 4 MiB per-file bound.
+Apple's broader parser can accept other syntax; refusal here means outside
+the Doctor's subset, not necessarily invalid for Xcode.
 
 ### Placeholder modes
 
@@ -248,9 +318,9 @@ Labels retain their exact spelling and results sort by label, regardless of
 argument order. To supply a dash-leading filename, use its relative form
 such as `./-draft.json` or an absolute path.
 
-All catalogs use the same explicit `--format json` or `--format android`
-and the existing format-specific subset and 4 MiB per-file limit. The base
-is loaded once as a reference; each explicitly supplied target is processed
+All catalogs use the same explicit `--format json`, `--format android` or
+`--format apple` and the respective format-specific subset and 4 MiB
+per-file limit. The base is loaded once as a reference; each explicitly supplied target is processed
 separately, even if different labels refer to the same file. No folders are
 discovered or changed. Single-value options cannot be repeated. An invalid
 argument or any unreadable/unsupported catalog invalidates the entire batch:
@@ -298,12 +368,16 @@ coverage counts, label order, and exit status as text or JSON.
 ```sh
 python -B -m l10n_doctor check-many --format json --base examples/en.json --target ko-before examples/ko.json --target ko-after examples/ko-fixed.json --placeholders named --output html > ../l10n-batch-report.html
 python -B -m l10n_doctor check-manifest examples/android/check-manifest.json --output html > ../l10n-android-report.html
+python -B -m l10n_doctor check-manifest examples/apple/check-manifest.json --output html > ../l10n-apple-report.html
 ```
 
 Open the resulting document in a browser. The overview shows the configured
 format and placeholder mode, base size, target counts and finding totals.
 Each target card shows the same count-only finding and coverage categories
-as JSON. Section links and a target index support keyboard navigation;
+as JSON. All three explicit resource formats use the same count-only
+layout; Apple's unsupported object placeholders (such as `%@`) still count
+as skipped under the existing `printf` mode. Section links and a target index
+support keyboard navigation;
 the index starts collapsed for more than eight targets. Responsive layout,
 light/dark appearance, and print styling are included. No script, external
 asset, network request, or hidden catalog discovery is needed. Explicit
@@ -341,17 +415,19 @@ at its root, next to a `locale` directory:
 
 Run `python -B -m l10n_doctor check-manifest translation-check.json --output json`
 from an available tool checkout/import location. Actual synthetic examples
-in this repository use the existing JSON and Android catalogs:
+in this repository use JSON, Android and Apple source catalogs:
 
 ```sh
 python -B -m l10n_doctor check-manifest examples/check-manifest.json --output json
 python -B -m l10n_doctor check-manifest examples/android/check-manifest.json
+python -B -m l10n_doctor check-manifest examples/apple/check-manifest.json --output json
 ```
 
-Both examples exit 1 (one clean target, one target with four findings).
+All three examples exit 1 (one clean target, one target with four findings).
 The report is exactly the corresponding `check-many` text, JSON or
 opt-in HTML report. The same count-only fields, labels, placeholder modes
-and exit statuses apply; omit `--output json` for text. The reference catalog is read once;
+and exit statuses apply; omit the output option for text. The reference
+catalog is read once;
 each explicitly listed target is a separate comparison. Invalid manifest,
 path or catalog (even a late target) exits 2 with a safe diagnostic on
 stderr and no partial report. Paths, resource keys, values and signatures
@@ -360,7 +436,7 @@ are omitted; explicit valid target labels are report metadata.
 The manifest is one explicit plain regular UTF-8 JSON file without a BOM,
 at most 128 KiB. The manifest leaf cannot be a symlink or reparse point.
 The exact top-level fields are `schema_version` (integer 1), `format`
-(`json` or `android`), `base` (path), `targets` (1–64 objects with exactly
+(`json`, `android` or `apple`), `base` (path), `targets` (1–64 objects with exactly
 `label` and `path`), and optional `placeholders` (`none` by default, `named`
 or `printf`). Duplicate keys, duplicate labels ignoring ASCII case,
 unknown fields, unsupported values and malformed JSON are errors. Labels
@@ -486,6 +562,12 @@ no external account or model is required by the tool.
   파일 전체를 거부합니다. XML 복호화 후의 문자만 비교하며 AAPT,
   리소스 병합·기본 언어 폴백, Android 또는 ICU 런타임 검증 도구가
   아닙니다.
+- `--format apple`은 BOM 없는 UTF-8의 큰따옴표 키·값, 세미콜론,
+  C 스타일 블록 주석 및 문서에 명시한 제한된 이스케이프만 지원합니다.
+  iOS/macOS `Localizable.strings` 소스 파일의 비교용이며, plist·
+  `.xcstrings`·`.stringsdict`·UTF-16 파일과 Xcode 런타임은 지원하지
+  않습니다. Apple `%@` 형식은 기존 printf 검사에서 미지원으로
+  표시되므로 실제 앱에서 별도 검증해야 합니다.
 - 플레이스홀더 검사는 기본적으로 꺼져 있습니다. 프로젝트 문법에 맞춰
   `named` 또는 `printf`를 선택하고, 미지원 문법은 해당 키의
   플레이스홀더 검사에서 생략되는 점에 유의하세요.
@@ -495,8 +577,8 @@ no external account or model is required by the tool.
   번역문은 노출하지 않습니다. 대상은 1–64개이며 합계는 비교별 합산
   (고유 키 수 아님)입니다. 잘못된 입력 하나라도 있으면 전체 보고서 없이
   종료 코드 2입니다.
-- `check-many`와 `check-manifest`의 `--output html`은 동일한 비교
-  결과를 오프라인 HTML로 제공합니다. 대상별 카드, 키보드 탐색, 모바일·
+- `check-many`와 `check-manifest`의 `--output html`은 JSON·Android·Apple
+  비교 결과를 같은 숫자 집계의 오프라인 HTML로 제공합니다. 대상별 카드, 키보드 탐색, 모바일·
   다크 모드·인쇄 레이아웃을 제공하며 경로·리소스 키·번역문·서명을
   노출하지 않습니다. 기존 기본 텍스트·JSON 및 종료 코드도 유지합니다.
 - 반복 배포 검사는 `check-manifest translation-check.json --output json`으로

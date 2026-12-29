@@ -86,6 +86,13 @@ class HTMLContract(unittest.TestCase):
     def write(self, p, data, fmt):
         if fmt == "json":
             raw = json.dumps(data, ensure_ascii=False).encode("utf-8")
+        elif fmt == "apple":
+            def quote(s):
+                return '"' + s.replace("\\", "\\\\").replace('"', '\\"').replace(
+                    "\n", "\\n").replace("\r", "\\r").replace("\t", "\\t") + '"'
+            raw = ("/* synthetic Apple source */\n" + "".join(
+                quote(k) + " = " + quote(v) + ";\n" for k,v in data.items()
+            )).encode("utf-8")
         else:
             def esc(s):
                 return s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
@@ -103,6 +110,9 @@ class HTMLContract(unittest.TestCase):
             a = {"PRIVATE_KEY_one": "PRIVATE_COPY {another}", "PRIVATE_KEY_blank": " ",
                  "PRIVATE_KEY_skip": "{n:02} %1$s %d", "PRIVATE_KEY_shared": "다시 & 世界",
                  "PRIVATE_KEY_extra": "extra"}
+            if fmt == "apple":
+                base["PRIVATE_KEY_object"] = "PRIVATE_COPY %@"
+                a["PRIVATE_KEY_object"] = "다시 %1$@"
             b = dict(base)
         for p, data in ((self.base,base), (self.a,a), (self.b,b)):
             self.write(p, data, fmt)
@@ -176,7 +186,7 @@ class HTMLContract(unittest.TestCase):
         return model
 
     def test_direct_and_manifest_html_parity_for_every_format_and_policy(self):
-        for fmt in ("json","android"):
+        for fmt in ("json","android","apple"):
             self.fixture(fmt)
             for mode in ("none","named","printf"):
                 with self.subTest(fmt=fmt,mode=mode):
@@ -194,7 +204,7 @@ class HTMLContract(unittest.TestCase):
                     self.assertEqual(self.snapshot(),before)
 
     def test_clean_empty_counts_and_default_text_unchanged(self):
-        for fmt in ("json","android"):
+        for fmt in ("json","android","apple"):
             self.fixture(fmt,empty=True)
             text=self.run_raw(self.args(fmt,"none",None))
             explicit=self.run_raw(self.args(fmt,"none","text"))
@@ -206,17 +216,18 @@ class HTMLContract(unittest.TestCase):
             self.assertIn(b"No local findings",actual.stdout)
 
     def test_max_target_count_and_long_labels(self):
-        self.fixture("json",empty=True)
-        targets=[(f"L{i:02d}-"+"x"*60,self.a) for i in range(64)]
-        actual=self.run_raw(self.args("json","named","html",targets))
-        report=self.run_raw(self.args("json","named","json",targets))
-        self.assertEqual((0,b""),(actual.returncode,actual.stderr))
-        model=self.validate(actual.stdout,json.loads(report.stdout))
-        self.assertEqual(64,len(model.labels))
-        self.assertEqual([False],model.details_open)
-        self.assertEqual(64,len([href for href in model.links if href.startswith("#target-")]))
-        manifest=self.run_raw(self.manifest_args("json","named","html",targets[::-1]))
-        self.assertEqual(self.result(actual),self.result(manifest))
+        for fmt in ("json","apple"):
+            self.fixture(fmt,empty=True)
+            targets=[(f"L{i:02d}-"+"x"*60,self.a) for i in range(64)]
+            actual=self.run_raw(self.args(fmt,"named","html",targets))
+            report=self.run_raw(self.args(fmt,"named","json",targets))
+            self.assertEqual((0,b""),(actual.returncode,actual.stderr))
+            model=self.validate(actual.stdout,json.loads(report.stdout))
+            self.assertEqual(64,len(model.labels))
+            self.assertEqual([False],model.details_open)
+            self.assertEqual(64,len([href for href in model.links if href.startswith("#target-")]))
+            manifest=self.run_raw(self.manifest_args(fmt,"named","html",targets[::-1]))
+            self.assertEqual(self.result(actual),self.result(manifest))
 
     def assert_refused(self, result):
         self.assertEqual(2,result.returncode,result.stderr)
@@ -243,6 +254,69 @@ class HTMLContract(unittest.TestCase):
         self.assertEqual(self.result(json_bad),self.result(html_bad))
         self.b.unlink()
         self.assert_refused(self.run_raw(manifest))
+
+    def test_apple_decoding_coverage_and_late_invalid_atomic(self):
+        self.targets = [("a-good", self.a), ("z-bad", self.b)]
+        self.base.write_bytes(
+            b'"PRIVATE_KEY\\U005Fscore" = "Score %d";'
+            b'"PRIVATE_KEY_object" = "PRIVATE_COPY %@";'
+            b'"PRIVATE_KEY_rocket" = "\\UD83D\\UDE80";'
+        )
+        self.a.write_bytes(
+            b'"PRIVATE_KEY_score" = "Score %s";'
+            b'"PRIVATE_KEY_object" = "PRIVATE_COPY %1$@";'
+            b'"PRIVATE_KEY_rocket" = "\\UD83D\\UDE80";'
+        )
+        self.b.write_bytes(self.base.read_bytes())
+        args = self.manifest_args("apple","printf","html")
+        before = self.snapshot()
+        json_result = self.run_raw(self.args("apple","printf","json"))
+        html_result = self.run_raw(self.args("apple","printf","html"))
+        self.assertEqual((1,b""),(html_result.returncode,html_result.stderr))
+        self.assertEqual(self.result(html_result),self.result(self.run_raw(args)))
+        report = json.loads(json_result.stdout)
+        self.assertEqual(report["format"],"apple")
+        self.assertEqual(report["summary"]["finding_counts"]["placeholder_mismatch"],1)
+        self.assertEqual(report["summary"]["placeholder_coverage"]["skipped_unsupported"],2)
+        self.validate(html_result.stdout,report)
+        self.assertEqual(self.snapshot(),before)
+
+        for bad in (
+            b'"PRIVATE_KEY" = "PRIVATE_COPY"; "\\U0050RIVATE_KEY" = "duplicate";',
+            b'"PRIVATE_KEY" = "\\q";',
+            bytes([0xff]),
+        ):
+            with self.subTest(bad=bad):
+                self.b.write_bytes(bad)
+                before = self.snapshot()
+                for output in ("html","json","text"):
+                    direct = self.run_raw(self.args("apple","printf",output))
+                    manifest = self.run_raw(["check-manifest",self.manifest,"--output",output])
+                    self.assert_refused(direct)
+                    self.assertEqual(self.result(direct),self.result(manifest))
+                    self.assertIn(b"target z-bad catalog:",direct.stderr)
+                self.assertEqual(self.snapshot(),before)
+
+    def test_apple_and_html_usage_selection_keeps_old_diagnostics(self):
+        self.fixture("apple")
+        valid = self.args("apple","printf","json")
+        for output in ("bad","html"):
+            result = self.run_raw(valid[:-2]+["--output",output,"--unknown","PRIVATE_PATH"])
+            self.assert_refused(result)
+            self.assertIn(b"{json,android,apple}",result.stderr)
+            self.assertIn(b"{text,json}",result.stderr)
+            self.assertNotIn(b"{text,json,html}",result.stderr)
+        for command in ("check-many","check-manifest"):
+            standalone = self.run_raw([command,"--help"])
+            self.assertEqual(0,standalone.returncode)
+            self.assertIn(b"apple",standalone.stdout)
+            self.assertIn(b"{text,json,html}",standalone.stdout)
+            combined = self.run_raw([command,"--help","--output","json"])
+            self.assertEqual(0,combined.returncode)
+            self.assertNotIn(b"{text,json,html}",combined.stdout)
+        pair = self.run_raw(["check","--help"])
+        self.assertIn(b"apple",pair.stdout)
+        self.assertNotIn(b"{text,json,html}",pair.stdout)
 
     def test_old_parser_errors_and_new_help(self):
         self.fixture("json")
@@ -281,7 +355,8 @@ class HTMLContract(unittest.TestCase):
         self.assertEqual(ReportHTML(html).labels["target-1"],label)
 
     def test_documented_html_examples(self):
-        for p in ("examples/check-manifest.json","examples/android/check-manifest.json"):
+        for p in ("examples/check-manifest.json","examples/android/check-manifest.json",
+                  "examples/apple/check-manifest.json"):
             with self.subTest(path=p):
                 report=self.run_raw(["check-manifest",p,"--output","json"])
                 actual=self.run_raw(["check-manifest",p,"--output","html"])

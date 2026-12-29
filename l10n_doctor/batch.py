@@ -9,6 +9,7 @@ import re
 import sys
 from typing import Callable, Sequence
 
+from .formats import format_choices
 from .parser import CatalogError, load_json_catalog
 from .policy import compare_with_placeholder_coverage
 
@@ -31,19 +32,39 @@ class _BatchParser(argparse.ArgumentParser):
         # Batch diagnostics disclose neither paths nor malformed labels.
         # Keep the established machine-visible error usage unchanged. The
         # explicit --help output advertises the additional HTML format.
-        _parser(include_html=False).print_usage(sys.stderr)
+        _parser(include_html=False, formats=self.legacy_formats).print_usage(sys.stderr)
         self.exit(2, "error: invalid check-many arguments; see check-many --help\n")
 
 
-def _parser(include_html: bool = True) -> argparse.ArgumentParser:
+def _html_requested(argv: Sequence[str]) -> bool:
+    # The old compact help/error usage remains byte-exact except standalone
+    # help and an explicitly selected HTML output. Do not mistake a literal
+    # manifest filename (after "--") for an output selection.
+    if tuple(argv) in (("-h",), ("--help",)):
+        return True
+    for index, token in enumerate(argv):
+        if token == "--":
+            break
+        if token == "--output=html" or (
+            token == "--output" and index + 1 < len(argv) and argv[index + 1] == "html"
+        ):
+            return True
+    return False
+
+
+def _parser(include_html: bool = False,
+            formats: tuple = ("json", "android")) -> argparse.ArgumentParser:
     parser = _BatchParser(
         prog="l10n-doctor check-many",
         description="Summarize checks for explicit target catalogs; no resource keys or file paths in the report.",
         allow_abbrev=False,
     )
+    # The pre-HTML Apple parser already showed the expanded input choices
+    # for explicitly selected Apple requests. Preserve those error bytes too.
+    parser.legacy_formats = formats
     # Collect the single-valued options too, so duplicates fail rather than
     # silently choose the last base, format or policy.
-    parser.add_argument("--format", required=True, action="append", choices=("json", "android"))
+    parser.add_argument("--format", required=True, action="append", choices=formats)
     parser.add_argument("--base", required=True, action="append", metavar="PATH")
     parser.add_argument(
         "--target", required=True, action="append", nargs=2, metavar=("LABEL", "PATH"),
@@ -216,7 +237,8 @@ def _diagnostic(message: str) -> int:
 
 
 def main(argv: Sequence[str]) -> int:
-    args = _parser().parse_args(argv)
+    args = _parser(include_html=_html_requested(argv),
+                   formats=format_choices(argv)).parse_args(argv)
     try:
         format_name = _one(args.format)
         base_value = _one(args.base)
@@ -230,6 +252,9 @@ def main(argv: Sequence[str]) -> int:
         if format_name == "android":
             from .android import load_android_catalog
             loader = load_android_catalog
+        elif format_name == "apple":
+            from .apple import load_apple_catalog
+            loader = load_apple_catalog
         report = build_batch_report(
             format_name=format_name, base_path=base_path,
             targets=targets, placeholders=placeholders, loader=loader,
