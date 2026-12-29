@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="game_pause">일시 정지</string>
+    <string name="game_welcome">%1$s님, 환영합니다!</string>
+    <string name="menu_play">게임 시작</string>
+    <string name="menu_sound">효과음 및 음악</string>
+</resources>

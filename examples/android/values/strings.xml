@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="game_pause">Paused</string>
+    <string name="game_welcome">Welcome, %1$s!</string>
+    <string name="menu_play">Play</string>
+    <string name="menu_sound">Sound &amp; music</string>
+</resources>
