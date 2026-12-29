@@ -173,18 +173,23 @@ def load_manifest(path: Path) -> tuple[str, str, Path, list[tuple[str, Path]]]:
 
 class _ManifestArgumentParser(argparse.ArgumentParser):
     def error(self, _message):
-        self.print_usage(sys.stderr)
+        _parser(include_html=False).print_usage(sys.stderr)
         self.exit(2, "error: invalid check-manifest arguments; see check-manifest --help\n")
 
 
-def main(argv: Sequence[str]) -> int:
+def _parser(include_html: bool = True) -> argparse.ArgumentParser:
     parser = _ManifestArgumentParser(
         prog="l10n-doctor check-manifest", allow_abbrev=False,
         description="Run a compact batch check from one explicit local JSON manifest.",
     )
     parser.add_argument("manifest", metavar="PATH")
-    parser.add_argument("--output", action="append", choices=("text", "json"))
-    args = parser.parse_args(argv)
+    parser.add_argument("--output", action="append",
+                        choices=("text", "json", "html") if include_html else ("text", "json"))
+    return parser
+
+
+def main(argv: Sequence[str]) -> int:
+    args = _parser().parse_args(argv)
     try:
         if not args.manifest:
             raise ManifestError("manifest path must not be empty")
