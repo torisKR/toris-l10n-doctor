@@ -893,7 +893,7 @@ does not establish the translation is unchanged. A changed retained
 placeholder mismatch means the normalized base or target signature pair
 differs; it does **not** mean worsening, severity or changed raw prose.
 
-Both count-only text (default) and JSON reports always show before/after
+Count-only text (default), JSON and HTML reports always show before/after
 finding totals and placeholder coverage. The separate `release_schema_version: 1`
 JSON contract has `status` equal to after status (not gate status),
 `format`, `placeholder_mode`, and `before` and `after` sections with
@@ -916,12 +916,39 @@ comparison, not actual translation quality, runtime formatting,
 completeness or proof that a release is safe.
 
 No resource keys, original copy, signatures or file paths are emitted
-in either report format; there is no detail option. Use aggregate sharing
+in any report format; there is no detail option. Use aggregate sharing
 when authorized, and rerun the existing explicit `check` privately if
 actual keys/signatures are required. An invalid argument or any invalid
 catalog, including the last role, exits 2 with a safe diagnostic and
 no partial report. These reports assess only the four selected files;
 keep source files unmodified and verify the complete app separately.
+
+### Visual release review
+
+For a designer, localization reviewer or QA teammate who needs the same
+before/after counts in a readable review document, choose HTML explicitly:
+
+```sh
+python -B -m l10n_doctor compare-release --format json --before-base examples/release/before-en.json --before-target examples/release/before-ko.json --after-base examples/release/after-en.json --after-target examples/release/after-ko.json --placeholders named --fail-on new-or-changed --output html > ../l10n-release-report.html
+```
+
+Open the locally redirected HTML in a browser. The example still exits 1;
+saving or viewing the report does not change the selected gate. The
+report separates the after status and selected gate at the top, compares
+finding counts by code, shows new/resolved/retained identities and retained
+mismatch changes, and displays shared placeholder coverage and previously
+checked transitions separately. Equal totals may hide different
+identities. A gate with no findings can still have after findings;
+coverage transitions do not become extra gate findings.
+
+HTML contains the same scalar counts as JSON, not a new validation rule.
+It is self-contained, responsive, dark-mode and print friendly, with
+keyboard-accessible section navigation and semantic comparison tables.
+No JavaScript, external fonts, network requests, original resource keys,
+translation copy, placeholder signatures or file paths are included.
+Only stdout is written by the CLI; shell redirection in the example is
+an explicit separate action. Invalid input still exits 2 without a report.
+Default text, JSON and the existing batch HTML contracts remain unchanged.
 
 ## Build a portable single-file CLI locally
 
@@ -969,7 +996,7 @@ Build behavior and limits:
   partly written final file. This is not a crash-durability guarantee.
 - The source location is the directory containing the builder's
   `scripts/` parent, not the caller's cwd. An exact allowlist includes
-  the current runtime package's 17 Python files, the MIT `LICENSE`
+  the current runtime package's 18 Python files, the MIT `LICENSE`
   and a fixed root `__main__.py` startup file. It does not search the
   checkout, import its package when building, or bundle examples,
   catalogs, caches, Git metadata, configuration or arbitrary other files.
@@ -1125,7 +1152,9 @@ no external account or model is required by the tool.
   `new-or-changed`는 신규 및 서명이 바뀐 유지 불일치만 실패로
   처리합니다. 게이트 0이어도 이후 발견이 남을 수 있으며, 이전에
   검사했던 키의 검사 생략 전환도 별도로 확인하세요. 원문·키·서명·
-  경로는 출력하지 않습니다.
+  경로는 출력하지 않습니다. `--output html`은 게이트와 이후 발견
+  상태를 구분한 오프라인 비교 표, 모바일·다크 모드·인쇄 레이아웃 및
+  키보드 탐색을 제공합니다. 숫자와 종료 코드의 의미는 동일합니다.
 - 종료 코드 0은 선택한 게이트에서 발견 사항 없음, 1은 게이트 발견
   사항 있음, 2는 입력/인수 또는 출력 오류입니다.
 - GitHub Actions 및 AI 작업에서 실제 결과에 따라 검토하되,

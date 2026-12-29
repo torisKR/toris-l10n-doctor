@@ -36,6 +36,7 @@ SOURCES = (
     "l10n_doctor/plural_cli.py",
     "l10n_doctor/policy.py",
     "l10n_doctor/release_cli.py",
+    "l10n_doctor/release_html.py",
 )
 BOOTSTRAP = b"from l10n_doctor.cli import main\n\nraise SystemExit(main())\n"
 ENTRIES = sorted((*SOURCES, "__main__.py"))
@@ -182,11 +183,12 @@ class ZipappContract(unittest.TestCase):
             calls.append(["--","check","--format",fmt,"--base",str(base),"--target",str(clean)])
             for after in (draft, clean, invalid):
                 for gate in ("after","new-or-changed"):
-                    calls.append(["compare-release","--format",fmt,
-                                  "--before-base",str(base),"--before-target",str(draft),
-                                  "--after-base",str(base),"--after-target",str(after),
-                                  "--placeholders","named" if fmt=="json" else "printf",
-                                  "--fail-on",gate,"--output","json"])
+                    for output in ("json","html"):
+                        calls.append(["compare-release","--format",fmt,
+                                      "--before-base",str(base),"--before-target",str(draft),
+                                      "--after-base",str(base),"--after-target",str(after),
+                                      "--placeholders","named" if fmt=="json" else "printf",
+                                      "--fail-on",gate,"--output",output])
         for command, folder, name in (("check-plurals","plurals","plurals.xml"),
                                        ("check-android-mixed","android-mixed","strings.xml")):
             base,draft,clean = [examples/folder/f/name for f in ("values","values-ko","values-ko-fixed")]
@@ -252,6 +254,10 @@ class ZipappContract(unittest.TestCase):
              "--before-target","examples/release/before-ko.json","--after-base","examples/release/after-en.json",
              "--after-target","examples/release/after-ko.json","--placeholders","named",
              "--fail-on","new-or-changed","--output","json"],
+            ["compare-release","--format","json","--before-base","examples/release/before-en.json",
+             "--before-target","examples/release/before-ko.json","--after-base","examples/release/after-en.json",
+             "--after-target","examples/release/after-ko.json","--placeholders","named",
+             "--fail-on","new-or-changed","--output","html"],
         )
         for args in relative_pairs:
             direct=self.process([sys.executable,"-B","-m","l10n_doctor",*args],cwd=ROOT)

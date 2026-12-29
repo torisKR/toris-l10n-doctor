@@ -340,7 +340,7 @@ except SystemExit:
             ["--format","json"],["--before-base","PRIVATE_ARGUMENT"],["--after-target",""],
             ["--placeholders","named"],["--fail-on","after","--fail-on","after"],
             ["--output","json","--output","text"],["--fail-on","PRIVATE_ARGUMENT"],
-            ["--output","html"],["--details"],["--unknown","PRIVATE_ARGUMENT"],["--bef","PRIVATE_ARGUMENT"],
+            ["--output","pdf"],["--details"],["--unknown","PRIVATE_ARGUMENT"],["--bef","PRIVATE_ARGUMENT"],
         ):
             # Files are deliberately absent: argument validation must happen
             # before the first access, so no catalog diagnostic should win.
