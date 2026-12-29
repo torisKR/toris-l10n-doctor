@@ -1,6 +1,6 @@
 ---
 name: l10n-doctor
-description: Compare explicit flat JSON catalogs, supported simple Android strings.xml catalogs, or supported Apple plain-text .strings catalogs for an app or game using the offline Toris L10n Doctor CLI. Use before a translation release, localization PR, or CI preflight.
+description: Compare explicit flat JSON catalogs, supported simple Android strings.xml catalogs, or supported Apple plain-text .strings catalogs or explicit Android plain-text plural groups for an app or game using the offline Toris L10n Doctor CLI. Use before a translation release, localization PR, or CI preflight.
 ---
 
 # Localization preflight
@@ -114,6 +114,35 @@ per-target coverage. Use non-sensitive labels, and never treat the
 coverage counts as runtime verification. The tool writes only stdout;
 redirect it to a report outside the catalog inputs only if the user asks
 for a saved report. Detailed `check` remains text/JSON only.
+
+## Android plural-only files
+
+For a user's explicitly selected plural-only XML resource files, use the
+separate command; never flatten categories into resource keys or silently
+discard mixed XML elements:
+
+```sh
+python -B -m l10n_doctor check-plurals --base "BASE-plurals.xml" --target "TARGET-plurals.xml" --base-require one --placeholders printf --output json
+```
+
+The example local base policy is `one` and `other`; use additional
+`--base-require` or `--target-require` only for quantities confirmed
+by the user or their project. `other` is the explicit local baseline
+requirement on both sides within present groups. Do not infer locale rules
+from paths or assume one language's categories should equal another's.
+Missing/extra plural groups, side-specific required item gaps and explicitly
+blank items are local findings; nonshared categories are counted but not
+parity findings. Opt-in `printf` checks only two nonblank values at
+the same group+quantity identity. Disabled/blank/unsupported are not passes.
+No locale fallback, ICU/CLDR, AAPT or runtime format validation is performed.
+
+Count-only report is safe for authorized aggregate sharing without resource
+IDs, text, signatures or paths. Use `--details` only for private
+actionable group IDs and quantities; no raw text is reported. Existing
+string-only modes refuse plural and mixed-resource XML, and this command
+refuses anything beyond the README's strict plural-only subset. An
+invalid file/argument exits 2 atomically; valid local findings exit 1
+and no findings under the selected checks exits 0.
 
 ## Verify and report
 

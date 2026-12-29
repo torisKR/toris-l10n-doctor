@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Deliberately incomplete draft for local checking. -->
+    <plurals name="game_coins">
+        <item quantity="other">코인 %s개</item>
+    </plurals>
+    <plurals name="game_rounds">
+        <item quantity="other"></item>
+    </plurals>
+    <plurals name="game_lives">
+        <item quantity="one">남은 생명 %d개</item>
+    </plurals>
+    <plurals name="menu_legacy">
+        <item quantity="other">이전 메뉴 %d개</item>
+    </plurals>
+</resources>

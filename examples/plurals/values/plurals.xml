@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Synthetic arcade inventory/resource counts. -->
+    <plurals name="game_coins">
+        <item quantity="one">%d coin</item>
+        <item quantity="other">%d coins</item>
+    </plurals>
+    <plurals name="game_rounds">
+        <item quantity="one">%d round</item>
+        <item quantity="other">%d rounds</item>
+    </plurals>
+    <plurals name="game_lives">
+        <item quantity="one">%d life remaining</item>
+        <item quantity="other">%d lives remaining</item>
+    </plurals>
+    <plurals name="game_levels">
+        <item quantity="one">%d level</item>
+        <item quantity="other">%d levels</item>
+    </plurals>
+</resources>
