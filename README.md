@@ -349,6 +349,108 @@ when details fit the bound.
 Existing file-pair `check`, `check-many`, `check-manifest` and Android
 plural/mixed modes retain their separate format contracts.
 
+### Gettext singular POT to PO preflight
+
+Game and app teams often keep a source message template and one translated
+PO file per language. The [GNU gettext PO format](https://www.gnu.org/software/gettext/manual/gettext.pdf#page=27)
+describes separate message identities and optional contexts; the
+[Godot 4.5 gettext workflow](https://docs.godotengine.org/en/4.5/tutorials/i18n/localization_using_gettext.html)
+also uses POT/PO files and notes that fuzzy translations require review.
+This separate command handles only the documented **singular** subset.
+
+```sh
+python -B -m l10n_doctor check-gettext --template examples/gettext/messages.pot --translation examples/gettext/ko.po --placeholders printf --output json
+```
+
+The synthetic arcade game draft exits 1: one missing entry, one extra
+entry, one blank translation, one fuzzy entry and one supported
+placeholder mismatch. The corrected PO exits 0:
+
+```sh
+python -B -m l10n_doctor check-gettext --template examples/gettext/messages.pot --translation examples/gettext/ko-fixed.po --placeholders printf
+```
+
+The two identical `Start` source strings in different contexts are
+separate messages. The tool requires both explicit files, does not infer
+the locale or read project files, and never writes a translation.
+
+Supported source subset:
+
+- Each explicit trusted regular file is at most 4 MiB, BOM-free UTF-8,
+  with LF or CRLF line endings and no NUL/bare CR characters. Directives
+  are `msgid` then `msgstr`, optionally preceded by `msgctxt`, with one
+  double-quoted fragment on the directive line and optional immediately
+  following double-quoted continuation lines. Fragments concatenate
+  exactly. Only the escapes `\"`, `\\`, `\n`, `\r`, `\t` are supported;
+  unsupported escapes, unescaped ASCII controls inside strings,
+  repeated/out-of-order fields and trailing characters are refused.
+  No arbitrary code parsing or evaluation takes place.
+- One current identity is the exact pair (optional context, source
+  message). Absent context and explicit empty context are distinct,
+  as documented in [GNU gettext contexts](https://www.gnu.org/software/gettext/manual/gettext.pdf#page=32).
+  Identities are case-sensitive and not normalized; duplicates fail.
+  Each file permits at most 20,000 current non-header entries.
+  A complete entry may be followed by another without a blank line.
+- The empty `msgid` is reserved for an **optional first header** with
+  no context. This local reader excludes header metadata from counts.
+  If the header includes a Content-Type field, it must be a single
+  ordinary `text/plain; charset=UTF-8` declaration (case-insensitive;
+  quoted charset accepted). A template may also declare `CHARSET`
+  as its placeholder. It is not a general metadata or MIME validator;
+  other header fields remain opaque. A header-only file is a valid
+  empty local catalog; an empty/comment-only file is refused.
+  Header absence is not a gettext/Godot importer validity verdict.
+- A current template message must have an empty `msgstr` and no
+  fuzzy flag; a fuzzy first header is allowed but excluded. Ordinary
+  translator comments and `#.`, `#:`, `#|` comments are opaque metadata.
+  Flag lines `#,` accept distinct `fuzzy`, `no-wrap` and ordinary
+  lowercase ASCII names ending in `-format`; only `fuzzy` is interpreted.
+  Unknown markers/flags, obsolete `#~` entries, plural `msgid_plural`
+  or indexed `msgstr[...]` entries, domain directives, binary MO
+  and other unsupported syntax invalidate the entire input, never
+  silently flatten or drop entries. This is not a complete GNU PO
+  parser, `msgfmt`/compiler or Godot runtime/import validator.
+
+Local findings and reports:
+
+- Find missing/extra exact message identities against the template.
+  Every present current blank/whitespace-only translation and every
+  current fuzzy translation is a separate local finding, even if the
+  entry is extra or both conditions apply. Missing entries do not
+  create invented translation findings. Header metadata is excluded.
+- Optional `--placeholders named|printf` uses the existing narrow
+  signature grammar on shared nonblank, nonfuzzy current messages.
+  Fuzzy entries are skipped even when nonblank; if both fuzzy and
+  blank, coverage counts the comparison once as fuzzy skipped.
+  Blank, unsupported and disabled comparisons are distinct; a
+  checked comparison may still mismatch, and none proves runtime
+  correctness. Compiler format flags are not interpreted as a
+  formatting-language selection.
+- Default text and optional JSON are count-only. Source messages
+  and contexts can themselves be application text, so **even details**
+  omit msgid/msgctxt/msgstr, comments, header metadata, paths and
+  placeholder signatures. Add `--details` for a code and the logical
+  template/translation entry ordinals (header counts as entry 1 if
+  present; not physical source-line numbers). A missing/extra side
+  uses null. Rows follow template entry order, followed by extra
+  entries in translation order; blank precedes fuzzy on one entry.
+- Valid comparison exits 0 with no local findings or 1 with findings.
+  Either invalid argument or unsupported/invalid file exits 2 with
+  no partial report. No network, locale inference, file discovery,
+  translation generation, writing, compiler or Godot project access.
+
+The separate JSON contract has `gettext_schema_version: 1`,
+`status`, `placeholder_mode`, `template_entries`, `translation_entries`,
+`context_entries` (per-side count of explicit contexts including empty),
+`header_present` (per-side boolean), `finding_records`, and fixed
+`finding_counts` for `missing_entry`, `extra_entry`, `blank_translation`,
+`fuzzy_translation`, and `placeholder_mismatch`, including zeros.
+`placeholder_coverage` partitions `shared_entries` into `checked`,
+`skipped_fuzzy`, `skipped_blank`, `skipped_unsupported` and
+`not_checked_disabled`. Optional `findings` rows consist only of
+`code`, `template_entry` and `translation_entry`. Counts do not change
+when details are requested.
+
 ## What it checks
 
 | Finding | Meaning |
@@ -768,7 +870,7 @@ python -B tools/l10n-doctor.pyz check-manifest translation-check.json --output j
 
 It supports the same explicit commands, arguments, outputs, exit codes and
 relative path rules as `python -B -m l10n_doctor`, including Apple,
-Android plural-only and mixed-resource checks, Godot CSV checks and offline HTML batch
+Android plural-only and mixed-resource checks, Godot CSV and singular gettext checks, and offline HTML batch
 reports. A manifest still resolves its declared paths beside itself;
 direct catalog paths still resolve from the caller's working directory.
 See the [Python zip application format](https://docs.python.org/3.9/library/zipapp.html).
@@ -793,7 +895,7 @@ Build behavior and limits:
   partly written final file. This is not a crash-durability guarantee.
 - The source location is the directory containing the builder's
   `scripts/` parent, not the caller's cwd. An exact allowlist includes
-  the current runtime package's 15 Python files, the MIT `LICENSE`
+  the current runtime package's 16 Python files, the MIT `LICENSE`
   and a fixed root `__main__.py` startup file. It does not search the
   checkout, import its package when building, or bundle examples,
   catalogs, caches, Git metadata, configuration or arbitrary other files.
@@ -914,6 +1016,13 @@ no external account or model is required by the tool.
   출력에도 키·번역문·경로·서명을 포함하지 않습니다. 복수형/context
   CSV, 다른 구분자 및 미지원 구조는 전체를 거부하고 Godot 런타임
   검증을 주장하지 않습니다.
+- GNU gettext의 단순 단수형 POT·PO는
+  `check-gettext --template messages.pot --translation ko.po`로
+  검사합니다. 문맥이 있는 동일 문장도 각각 별도 메시지로 구분하며,
+  누락·추가·빈 번역·fuzzy 검토 필요 상태를 집계합니다.
+  `--details`는 논리 항목 순번과 코드만 표시하고 원문·문맥·경로는
+  출력하지 않습니다. 복수형·obsolete·MO 등 미지원 구문은 전체를
+  거부하며 GNU/Godot 컴파일이나 런타임 검증 도구가 아닙니다.
 - 플레이스홀더 검사는 기본적으로 꺼져 있습니다. 프로젝트 문법에 맞춰
   `named` 또는 `printf`를 선택하고, 미지원 문법은 해당 키의
   플레이스홀더 검사에서 생략되는 점에 유의하세요.

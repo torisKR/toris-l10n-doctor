@@ -1,6 +1,6 @@
 ---
 name: l10n-doctor
-description: Compare explicit flat JSON catalogs, supported simple Android strings.xml catalogs, or supported Apple plain-text .strings catalogs or explicit Android plain-text plural groups or mixed simple string/plural XML files, or supported Godot single-table localization CSV for an app or game using the offline Toris L10n Doctor CLI. Use before a translation release, localization PR, or CI preflight.
+description: Compare explicit flat JSON catalogs, supported simple Android strings.xml catalogs, or supported Apple plain-text .strings catalogs or explicit Android plain-text plural groups or mixed simple string/plural XML files, or supported Godot single-table localization CSV or singular gettext POT/PO for an app or game using the offline Toris L10n Doctor CLI. Use before a translation release, localization PR, or CI preflight.
 ---
 
 # Localization preflight
@@ -186,6 +186,31 @@ strict syntactic subset and row/column/detail bounds. Unsupported
 plural/context metadata or malformed CSV refuses the whole input.
 No CSV writing, formula evaluation, translation mutation or Godot runtime
 validation is performed.
+
+## Gettext singular POT/PO
+
+For an explicitly selected current message template and one translation
+file in the README's simple singular gettext subset, use:
+
+```sh
+python -B -m l10n_doctor check-gettext --template "MESSAGES.pot" --translation "TARGET.po" --placeholders printf --output json
+```
+
+Message identity is exact (optional context, msgid); absent and empty
+context are distinct. A first optional header is metadata, not a
+translation. Missing/extra identities, blank current translations and
+fuzzy current translations are separate local findings. Do not claim a
+nonblank fuzzy translation is verified; placeholder comparison is
+skipped for all fuzzy entries. The explicit narrow placeholder grammar,
+not compiler format flags, controls the check.
+
+Default reports are counts only. Even `--details` reveals only logical
+entry ordinals and codes, never original message text, contexts,
+translations, comments, metadata, paths or signatures. Unsupported
+plural/indexed, obsolete, binary MO or other syntax refuses the entire
+input. Keep the original files; do not strip unsupported structures,
+run msgmerge, compile, or claim locale/Godot runtime validation.
+Use the README for exact supported strings/comments/header bounds.
 
 ## Portable local CLI
 
