@@ -27,6 +27,7 @@ SOURCES = (
     "l10n_doctor/batch.py",
     "l10n_doctor/cli.py",
     "l10n_doctor/formats.py",
+    "l10n_doctor/godot_csv.py",
     "l10n_doctor/html_report.py",
     "l10n_doctor/manifest.py",
     "l10n_doctor/mixed_cli.py",
@@ -161,7 +162,7 @@ class ZipappContract(unittest.TestCase):
             "apple": [examples/"apple"/f/"Localizable.strings" for f in ("en.lproj","ko.lproj","ko-fixed.lproj")],
         }
         calls = [["--help"], ["-h"], ["--version"], [], ["bad-command"],
-                 ["check"], ["check-many"], ["check-manifest"], ["check-plurals"], ["check-android-mixed"]]
+                 ["check"], ["check-many"], ["check-manifest"], ["check-plurals"], ["check-android-mixed"], ["check-godot-csv"]]
         for fmt, (base, draft, clean) in paths.items():
             for target in (draft, clean, invalid):
                 for out in (None, "json", "text"):
@@ -190,6 +191,18 @@ class ZipappContract(unittest.TestCase):
             calls.append([command,"--help"])
             calls.append([command,"--base",str(base),"--target",str(clean),"--output","html"])
             calls.append(["--",command,"--base",str(base),"--target",str(clean)])
+        for path in (examples/"godot/translations.csv",examples/"godot/translations-fixed.csv",invalid):
+            for output in (None,"json"):
+                for details in (False,True):
+                    calls.append(["check-godot-csv","--file",str(path),"--base-locale","en",
+                                  "--target-locale","ko","--target-locale","ja","--placeholders","named"]+
+                                 ([] if output is None else ["--output",output])+
+                                 (["--details"] if details else []))
+        calls.extend([["check-godot-csv","--help"],
+                      ["check-godot-csv","--file",str(examples/"godot/translations.csv"),
+                       "--base-locale","en","--target-locale","ko","--output","html"],
+                      ["check-godot-csv","--file",str(examples/"godot/translations.csv"),
+                       "--base-locale","en","--target-locale","PRIVATE_ARGUMENT!"]])
         calls.extend([["check","--help"],["check-many","--help"],["check-manifest","--help"],
                       ["--unknown","check"],["check","--format","json","--base",str(invalid),"--target",str(invalid),
                        "--unknown","PRIVATE_ARGUMENT"],["check-many","--format","json","--base",str(paths["json"][0]),
@@ -206,6 +219,8 @@ class ZipappContract(unittest.TestCase):
             ["check-manifest","examples/apple/check-manifest.json","--output","html"],
             ["check-android-mixed","--base","examples/android-mixed/values/strings.xml",
              "--target","examples/android-mixed/values-ko-fixed/strings.xml","--base-require","one","--output","json"],
+            ["check-godot-csv","--file","examples/godot/translations.csv","--base-locale","en",
+             "--target-locale","ko","--target-locale","ja","--placeholders","named","--output","json"],
         )
         for args in relative_pairs:
             direct=self.process([sys.executable,"-B","-m","l10n_doctor",*args],cwd=ROOT)

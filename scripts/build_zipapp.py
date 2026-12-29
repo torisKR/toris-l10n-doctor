@@ -26,6 +26,7 @@ SOURCES = (
     "l10n_doctor/batch.py",
     "l10n_doctor/cli.py",
     "l10n_doctor/formats.py",
+    "l10n_doctor/godot_csv.py",
     "l10n_doctor/html_report.py",
     "l10n_doctor/manifest.py",
     "l10n_doctor/mixed_cli.py",

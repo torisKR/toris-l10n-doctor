@@ -1,6 +1,6 @@
 ---
 name: l10n-doctor
-description: Compare explicit flat JSON catalogs, supported simple Android strings.xml catalogs, or supported Apple plain-text .strings catalogs or explicit Android plain-text plural groups or mixed simple string/plural XML files for an app or game using the offline Toris L10n Doctor CLI. Use before a translation release, localization PR, or CI preflight.
+description: Compare explicit flat JSON catalogs, supported simple Android strings.xml catalogs, or supported Apple plain-text .strings catalogs or explicit Android plain-text plural groups or mixed simple string/plural XML files, or supported Godot single-table localization CSV for an app or game using the offline Toris L10n Doctor CLI. Use before a translation release, localization PR, or CI preflight.
 ---
 
 # Localization preflight
@@ -162,6 +162,30 @@ contains typed identifier, quantity and code, never values, signatures
 or paths. Unsupported types (including arrays), structure or malformed
 arguments/files cause atomic exit 2. Use the README for exact scope.
 Do not claim fallback, locale rules, AAPT or runtime verification.
+
+## Godot simple localization spreadsheets
+
+For one explicitly selected Godot UTF-8 comma-separated translation
+table, use the dedicated command rather than creating per-language
+copies:
+
+```sh
+python -B -m l10n_doctor check-godot-csv --file "TRANSLATIONS.csv" --base-locale en --target-locale ko --target-locale ja --placeholders named --output json
+```
+
+Use the exact existing header labels confirmed by the user, one base
+and 1–64 distinct targets. No locale inference or Godot importer claims.
+Validate the entire table; only the explicit locale columns are compared.
+Blank base and target cells count separately, not as missing/extra keys.
+Do not treat blank, unsupported or disabled placeholder comparisons as
+verified. The default report contains counts and chosen locale labels;
+`--details` contains logical CSV row number (header=1), locale and code
+only. Source keys may themselves be original copy, so never expose
+keys, values, comments, signatures or paths. The README describes the
+strict syntactic subset and row/column/detail bounds. Unsupported
+plural/context metadata or malformed CSV refuses the whole input.
+No CSV writing, formula evaluation, translation mutation or Godot runtime
+validation is performed.
 
 ## Portable local CLI
 

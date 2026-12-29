@@ -1,0 +1,9 @@
+keys,en,ko,ja,_translator
+MENU_PAUSE,Pause,일시정지,一時停止,menu button
+GAME_WELCOME,"Welcome, {player}!","환영합니다, {player}!",ようこそ！,named placeholder
+GAME_HINT,"Press ""Start"".
+Choose a level.","시작을 눌러주세요.
+레벨을 선택하세요。","「開始」を押してください。
+レベルを選択してください。",quoted multiline
+SCORE_LABEL,Score, ,スコア,blank Korean draft
+LEVEL_HELP,,레벨 도움말,,draft source and Japanese blank
