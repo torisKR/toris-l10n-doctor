@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<resources>
+    <string name="coins">Coins</string>
+    <plurals name="coins">
+        <item quantity="one">%1$d coin</item>
+        <item quantity="other">%1$d coins</item>
+    </plurals>
+    <string name="pause">Pause</string>
+    <string name="welcome">Welcome %1$s</string>
+    <string name="sound">Sound</string>
+    <plurals name="rounds">
+        <item quantity="one">%1$d round</item>
+        <item quantity="other">%1$d rounds</item>
+    </plurals>
+</resources>

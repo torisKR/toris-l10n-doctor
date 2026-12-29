@@ -153,6 +153,32 @@ def checked_plural_examples():
     print("Android plurals README example: five findings, corrected unequal quantity sets clean, inputs unchanged.")
 
 
+def checked_mixed_android_examples():
+    root = EXAMPLES / "android-mixed"
+    paths = [root / folder / "strings.xml" for folder in ("values", "values-ko", "values-ko-fixed")]
+    before = [(p.read_bytes(), p.stat().st_mtime_ns) for p in paths]
+    for target, status, totals in ((paths[1], 1, (4, 4)), (paths[2], 0, (0, 0))):
+        args = [sys.executable, "-B", "-m", "l10n_doctor", "check-android-mixed",
+                "--base", str(paths[0]), "--target", str(target), "--base-require", "one",
+                "--placeholders", "printf"]
+        result = subprocess.run(args + ["--output", "json"], cwd=ROOT, capture_output=True, timeout=20)
+        if result.returncode != status or result.stderr:
+            raise RuntimeError("Unexpected mixed Android example exit")
+        report = json.loads(result.stdout)
+        if ((report["strings"]["finding_records"], report["plurals"]["finding_records"]) != totals or
+                report["finding_records"] != sum(totals) or "findings" in report):
+            raise RuntimeError("Unexpected mixed Android count-only report")
+        if report["plurals"]["required_quantities"] != {"base": ["one", "other"], "target": ["other"]}:
+            raise RuntimeError("Unexpected mixed explicit plural policy")
+        text = subprocess.run(args, cwd=ROOT, capture_output=True, timeout=20)
+        if (text.returncode != status or text.stderr or
+                f"Total finding records: {sum(totals)}" not in text.stdout.decode("utf-8")):
+            raise RuntimeError("Unexpected mixed Android text example")
+    if [(p.read_bytes(), p.stat().st_mtime_ns) for p in paths] != before:
+        raise RuntimeError("Mixed Android inputs modified")
+    print("Mixed Android README example: eight typed findings, corrected pair clean, inputs unchanged.")
+
+
 def main():
     before = [(p.read_bytes(), p.stat().st_mtime_ns) for p in FILES]
     checked_run("ko.json", 1, [
@@ -180,6 +206,7 @@ def main():
     print("Android README example: expected findings, fixed catalog clean, inputs unchanged.")
     checked_apple_examples()
     checked_plural_examples()
+    checked_mixed_android_examples()
 
 
 if __name__ == "__main__":

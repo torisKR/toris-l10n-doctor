@@ -12,6 +12,7 @@ from .policy import _printf
 
 QUANTITIES = ("zero", "one", "two", "few", "many", "other")
 MAX_GROUPS = 20_000
+MAX_STRINGS = 20_000
 _FINDING_CODES = (
     "missing_group", "extra_group", "missing_required_base_quantity",
     "missing_required_target_quantity", "blank_base_item", "blank_target_item",
@@ -25,6 +26,20 @@ def load_plural_catalog(path: Path) -> dict[str, dict[str, str]]:
     UTF-8 XML 1.0 only, no BOM, using the existing bounded regular-file
     reader. Unsupported XML/content refuses the whole file, never a subset.
     """
+    return _load_resources(path, mixed=False)[1]
+
+
+def load_mixed_catalog(path: Path) -> tuple[dict[str, str], dict[str, dict[str, str]]]:
+    """Read simple strings and plural groups from one explicit XML file.
+
+    The shared strict event parser reads one bounded stream. Resource types
+    retain separate identifier spaces; no unsupported resource is ignored.
+    """
+    return _load_resources(path, mixed=True)
+
+
+def _load_resources(path: Path, mixed: bool) -> tuple[dict[str, str], dict[str, dict[str, str]]]:
+    catalog_kind = "Android mixed catalog" if mixed else "Android plural catalog"
     raw = _read_catalog(Path(path))
     try:
         raw.decode("utf-8", errors="strict")
@@ -33,9 +48,11 @@ def load_plural_catalog(path: Path) -> dict[str, dict[str, str]]:
     if raw.startswith(b"\xef\xbb\xbf"):
         raise CatalogError("catalog must be UTF-8 without a BOM")
     if b"\x00" in raw:
-        raise CatalogError("Android plural catalog must be UTF-8 XML without NUL bytes")
+        raise CatalogError(f"{catalog_kind} must be UTF-8 XML without NUL bytes")
 
     result: dict[str, dict[str, str]] = {}
+    strings: dict[str, str] = {}
+    resource_type = None
     depth = 0
     root_seen = False
     key = quantity = None
@@ -46,40 +63,59 @@ def load_plural_catalog(path: Path) -> dict[str, dict[str, str]]:
 
     def xml_declaration(version, encoding, _standalone):
         if version != "1.0" or (encoding is not None and encoding.lower() != "utf-8"):
-            raise CatalogError("Android plural catalog must declare XML 1.0 and UTF-8 if declared")
+            raise CatalogError(f"{catalog_kind} must declare XML 1.0 and UTF-8 if declared")
 
     def reject_declarations(*_args):
-        raise CatalogError("Android plural catalog must not contain a DTD or declared entities")
+        raise CatalogError(f"{catalog_kind} must not contain a DTD or declared entities")
 
     def reject_namespaces(*_args):
-        raise CatalogError("Android plural catalog does not support XML namespaces")
+        raise CatalogError(f"{catalog_kind} does not support XML namespaces")
 
     def reject_misc(*_args):
-        raise CatalogError("Android plural catalog does not support processing instructions or CDATA")
+        raise CatalogError(f"{catalog_kind} does not support processing instructions or CDATA")
 
     def comment(_text):
+        if depth == 2 and resource_type == "string":
+            raise CatalogError("Android string must contain only plain character data")
         if depth == 3:
             raise CatalogError("Android plural item must contain only plain character data")
 
     def start(name, attrs):
-        nonlocal depth, key, quantity, items, chunks, root_seen
+        nonlocal depth, key, quantity, items, chunks, root_seen, resource_type
         if depth == 0:
             if root_seen or name != "resources" or attrs:
-                raise CatalogError("Android plural catalog must have one <resources> root without attributes")
+                raise CatalogError(f"{catalog_kind} must have one <resources> root without attributes")
             root_seen = True
         elif depth == 1:
-            if name != "plurals" or set(attrs) != {"name"}:
-                raise CatalogError("Android plural catalog supports only direct <plurals name=...> groups")
-            ident = attrs["name"]
-            if _NAME.fullmatch(ident) is None:
-                raise CatalogError("Android plural name must be a nonempty ASCII identifier (at most 256 characters)")
-            if ident in result:
-                raise CatalogError("duplicate Android plural name")
-            if len(result) >= MAX_GROUPS:
-                raise CatalogError("Android plural catalog exceeds the 20000 group limit")
-            key = ident
-            items = {}
+            if mixed and name == "string" and set(attrs) == {"name"}:
+                ident = attrs["name"]
+                if _NAME.fullmatch(ident) is None:
+                    raise CatalogError("Android string name must be a nonempty ASCII identifier (at most 256 characters)")
+                if ident in strings:
+                    raise CatalogError("duplicate Android string name")
+                if len(strings) >= MAX_STRINGS:
+                    raise CatalogError("Android mixed catalog exceeds the 20000 string limit")
+                key = ident
+                chunks = []
+                resource_type = "string"
+            else:
+                if name != "plurals" or set(attrs) != {"name"}:
+                    if mixed:
+                        raise CatalogError("Android mixed catalog supports only direct <string name=...> or <plurals name=...> resources")
+                    raise CatalogError("Android plural catalog supports only direct <plurals name=...> groups")
+                ident = attrs["name"]
+                if _NAME.fullmatch(ident) is None:
+                    raise CatalogError("Android plural name must be a nonempty ASCII identifier (at most 256 characters)")
+                if ident in result:
+                    raise CatalogError("duplicate Android plural name")
+                if len(result) >= MAX_GROUPS:
+                    raise CatalogError("Android plural catalog exceeds the 20000 group limit")
+                key = ident
+                items = {}
+                resource_type = "plurals"
         elif depth == 2:
+            if resource_type == "string":
+                raise CatalogError("Android string must contain only plain character data, not nested elements")
             if name != "item" or set(attrs) != {"quantity"}:
                 raise CatalogError("Android plural group supports only direct <item quantity=...> entries")
             selected = attrs["quantity"]
@@ -94,15 +130,25 @@ def load_plural_catalog(path: Path) -> dict[str, dict[str, str]]:
         depth += 1
 
     def character_data(text):
-        if depth == 3:
+        if depth == 3 or (depth == 2 and resource_type == "string"):
             chunks.append(text)
         elif text.strip(_XML_WHITESPACE):
+            if mixed:
+                raise CatalogError("Android mixed catalog must not contain text outside a string or plural item")
             raise CatalogError("Android plural catalog must not contain text outside an item")
 
     def end(_name):
-        nonlocal depth, key, quantity, items, chunks
+        nonlocal depth, key, quantity, items, chunks, resource_type
         depth -= 1
-        if depth == 2:
+        if resource_type == "string" and depth == 1:
+            value = "".join(chunks)
+            if any(ch in value for ch in ("\\", "'", '"')) or value.lstrip().startswith(("@", "?")):
+                raise CatalogError("Android string escapes, quotes and resource references are unsupported")
+            strings[key] = value
+            key = None
+            chunks = []
+            resource_type = None
+        elif depth == 2:
             value = "".join(chunks)
             # Use the same conservative decoded-text restriction as the
             # existing simple-string mode, not AAPT resource semantics.
@@ -117,6 +163,7 @@ def load_plural_catalog(path: Path) -> dict[str, dict[str, str]]:
             result[key] = items
             key = None
             items = {}
+            resource_type = None
 
     parser.XmlDeclHandler = xml_declaration
     parser.StartDoctypeDeclHandler = reject_declarations
@@ -135,10 +182,11 @@ def load_plural_catalog(path: Path) -> dict[str, dict[str, str]]:
     try:
         parser.Parse(raw, True)
     except expat.ExpatError as exc:
-        raise CatalogError(f"invalid Android plural XML at line {exc.lineno}, column {exc.offset}") from None
+        kind = "mixed" if mixed else "plural"
+        raise CatalogError(f"invalid Android {kind} XML at line {exc.lineno}, column {exc.offset}") from None
     if not root_seen or depth:
-        raise CatalogError("Android plural catalog must have a complete <resources> root")
-    return result
+        raise CatalogError(f"{catalog_kind} must have a complete <resources> root")
+    return strings, result
 
 
 def _check_required(values) -> tuple[str, ...]:

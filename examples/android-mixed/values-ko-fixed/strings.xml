@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<resources>
+    <plurals name="coins"><item quantity="other">%1$d 코인</item></plurals>
+    <string name="coins">코인</string>
+    <string name="pause">일시정지</string>
+    <string name="welcome">%1$s님 환영합니다</string>
+    <string name="sound">소리</string>
+    <plurals name="rounds"><item quantity="other">%1$d 라운드</item></plurals>
+</resources>

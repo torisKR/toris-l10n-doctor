@@ -1,6 +1,6 @@
 ---
 name: l10n-doctor
-description: Compare explicit flat JSON catalogs, supported simple Android strings.xml catalogs, or supported Apple plain-text .strings catalogs or explicit Android plain-text plural groups for an app or game using the offline Toris L10n Doctor CLI. Use before a translation release, localization PR, or CI preflight.
+description: Compare explicit flat JSON catalogs, supported simple Android strings.xml catalogs, or supported Apple plain-text .strings catalogs or explicit Android plain-text plural groups or mixed simple string/plural XML files for an app or game using the offline Toris L10n Doctor CLI. Use before a translation release, localization PR, or CI preflight.
 ---
 
 # Localization preflight
@@ -143,6 +143,25 @@ string-only modes refuse plural and mixed-resource XML, and this command
 refuses anything beyond the README's strict plural-only subset. An
 invalid file/argument exits 2 atomically; valid local findings exit 1
 and no findings under the selected checks exits 0.
+
+## Android mixed files
+
+When the two explicitly selected XML files contain both documented
+simple strings and plural groups, use the dedicated command instead of
+splitting or dropping elements:
+
+```sh
+python -B -m l10n_doctor check-android-mixed --base "BASE.xml" --target "TARGET.xml" --base-require one --placeholders printf --output json
+```
+
+Keep string IDs and plural-group IDs independent even when the names are
+identical. The report sums finding records across the two types, not
+unique names. Use confirmed side-specific local plural requirements as
+above. Default text/JSON contains only counts; optional `--details`
+contains typed identifier, quantity and code, never values, signatures
+or paths. Unsupported types (including arrays), structure or malformed
+arguments/files cause atomic exit 2. Use the README for exact scope.
+Do not claim fallback, locale rules, AAPT or runtime verification.
 
 ## Verify and report
 

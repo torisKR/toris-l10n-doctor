@@ -20,9 +20,11 @@ class _Parser(argparse.ArgumentParser):
         raise _ArgumentError()
 
 
-def _arguments(argv: Sequence[str]):
-    p = _Parser(prog="l10n-doctor check-plurals", allow_abbrev=False,
-                description="Check explicit simple Android plural groups; no locale inference.")
+def _arguments(argv: Sequence[str], command="check-plurals",
+               description="Check explicit simple Android plural groups; no locale inference.",
+               mixed=False):
+    p = _Parser(prog="l10n-doctor " + command, allow_abbrev=False,
+                description=description)
     p.add_argument("--base", required=True, action="append", metavar="PATH")
     p.add_argument("--target", required=True, action="append", metavar="PATH")
     p.add_argument("--base-require", action="append", choices=QUANTITIES,
@@ -30,11 +32,13 @@ def _arguments(argv: Sequence[str]):
     p.add_argument("--target-require", action="append", choices=QUANTITIES,
                    help="Locally required target category; repeat as needed (other always required).")
     p.add_argument("--placeholders", action="append", choices=("none", "printf"),
-                   help="Optional narrow same-item comparison (default none).")
+                   help=("Optional narrow string and same-item comparison (default none)." if mixed
+                         else "Optional narrow same-item comparison (default none)."))
     p.add_argument("--output", action="append", choices=("text", "json"),
                    help="Report format (default text).")
     p.add_argument("--details", action="count", default=0,
-                   help="Include resource group IDs and quantities, never original text.")
+                   help=("Include typed resource IDs and quantities, never original text." if mixed
+                         else "Include resource group IDs and quantities, never original text."))
     args = p.parse_args(argv)
 
     def one(values, default=None):
@@ -57,7 +61,7 @@ def _arguments(argv: Sequence[str]):
             one(args.output, "text"), bool(args.details))
 
 
-def _render_text(report: dict) -> str:
+def _render_text(report: dict, show_details_hint: bool = True) -> str:
     req = report["required_quantities"]
     groups = (report["base_groups"], report["target_groups"], report["shared_groups"])
     items = (report["base_items"], report["target_items"],
@@ -85,7 +89,7 @@ def _render_text(report: dict) -> str:
         for row in report["findings"]:
             quantity = " / " + row["quantity"] if row["quantity"] is not None else ""
             lines.append(f"- {row['code']} {json.dumps(row['group'], ensure_ascii=True)}{quantity}")
-    else:
+    elif show_details_hint:
         lines.append("Resource IDs omitted; use --details for a private detailed report.")
     return "\n".join(lines)
 
