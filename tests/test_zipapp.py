@@ -378,13 +378,17 @@ class ZipappContract(unittest.TestCase):
         (donor/"private.json").write_bytes(b"PRIVATE_COPY")
         output=self.output/"audited.pyz"
         script=r"""
-import json,os,sys,runpy
+import json,os,sys,runpy,marshal
 from pathlib import Path
 root=Path(sys.argv[1]);destination=sys.argv[2]
 expected=set(json.loads(sys.argv[3]));source_paths={os.path.normcase(os.path.abspath(root/p)):p for p in expected}
 root_key=os.path.normcase(os.path.abspath(root));builder_key=os.path.normcase(os.path.abspath(root/"scripts/build_zipapp.py"))
 records=[];active={};unexpected=[];opening=None;original_open=os.open;original_fdopen=os.fdopen
-def key(p):return None if isinstance(p,int) else os.path.normcase(os.path.abspath(os.fsdecode(p)))
+key_calls=0
+def key(p):
+    global key_calls
+    key_calls+=1
+    return None if isinstance(p,int) else os.path.normcase(os.path.abspath(os.fsdecode(p)))
 def opened(path,flags,*a,**kw):
     global opening
     label=source_paths.get(key(path));opening=label
@@ -407,6 +411,10 @@ def fdopened(fd,*a,**kw):
     if fd in active:return Stream(stream,active.pop(fd))
     return stream
 def audit(event,args):
+    # Only these documented audit events carry the paths watched here.
+    # marshal.loads (and older code.__new__) carry arbitrary bytecode,
+    # not a filesystem path. Windows fsdecode can reject those bytes.
+    if event not in ("open","os.listdir","os.scandir"):return
     if not args or not isinstance(args[0],(str,bytes,os.PathLike)):return
     p=key(args[0])
     if event in ("os.listdir","os.scandir") and (p==root_key or p.startswith(root_key+os.sep)):
@@ -414,14 +422,58 @@ def audit(event,args):
     elif event=="open" and p.startswith(root_key+os.sep):
         if p in source_paths and opening!=source_paths[p]:unexpected.append("unwrapped source open")
         elif p not in source_paths and p!=builder_key:unexpected.append("unlisted open")
+# Create a genuine code payload before installing the audit hook.
+# Loading it does not execute the code. The explicit event also checks
+# the documented bytes argument on runtimes with older audit behavior.
+code=compile("owned_probe = 1","<audit probe>","exec");payload=marshal.dumps(code)
 os.open=opened;os.fdopen=fdopened;sys.addaudithook(audit)
+before=key_calls
+sys.audit("marshal.loads",payload)
+assert marshal.loads(payload).co_code==code.co_code
+nonpath_decodes=key_calls-before
+assert nonpath_decodes==0
+if len(sys.argv)>4 and sys.argv[4]=="controls":
+    # Exercise actual unlisted and unwrapped opens plus both directory
+    # events; use both str and bytes paths. In a separate subprocess so
+    # the builder's exact stream and no-discovery assertions stay intact.
+    with open(root/"private.json","rb") as stream:stream.read(1)
+    with open(os.fsencode(root/"LICENSE"),"rb") as stream:stream.read(1)
+    os.listdir(os.fsencode(root))
+    with os.scandir(root):pass
+    # A malformed bytes argument to a relevant path event must still be
+    # processed, not swallowed by the non-path classification.
+    before_bad=key_calls
+    try:
+        sys.audit("open",os.fsencode(root)+os.fsencode(os.sep)+b"\xe3x","r",0)
+    except UnicodeDecodeError:
+        malformed="decode_error"
+    else:
+        malformed="classified"
+    print(json.dumps([nonpath_decodes,records,unexpected,malformed,key_calls-before_bad]))
+    sys.exit(0)
 sys.argv=[str(root/"scripts/build_zipapp.py"),"--output",destination]
 try:runpy.run_path(sys.argv[0],run_name="__main__")
 except SystemExit:
     print(json.dumps([records,unexpected]),file=sys.stderr);raise
 """
         original=snapshot(donor)
-        result=self.process([sys.executable,"-B","-c",script,str(donor),str(output),json.dumps(SOURCES)])
+        command=[sys.executable,"-B","-c",script,str(donor),str(output),json.dumps(SOURCES)]
+        control=self.process(command+["controls"])
+        self.assertEqual((0,b""),(control[0],control[2]),control[2])
+        nonpath_decodes,control_records,events,malformed,malformed_calls=json.loads(control[1])
+        self.assertEqual((nonpath_decodes,control_records,malformed_calls),(0,[],1))
+        expected_events=["unlisted open","unwrapped source open","os.listdir","os.scandir"]
+        try:
+            os.fsdecode(b"\xe3x")
+        except UnicodeDecodeError:
+            self.assertEqual(malformed,"decode_error")
+        else:
+            self.assertEqual(malformed,"classified")
+            expected_events.append("unlisted open")
+        self.assertEqual(events,expected_events)
+        self.assertFalse(output.exists())
+        self.assertEqual(original,snapshot(donor))
+        result=self.process(command)
         self.assertEqual((0,b""),result[:2],result[2])
         records,unexpected=json.loads(result[2])
         expected=[]
