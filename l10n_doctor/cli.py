@@ -25,6 +25,7 @@ def _parser(include_batch: bool = False) -> argparse.ArgumentParser:
         # The dedicated parser owns the new command itself. Do not add the
         # command to legacy check parsing: its usage/error bytes stay exact.
         commands.add_parser("check-many", help="Summarize checks for explicit target catalogs.")
+        commands.add_parser("check-manifest", help="Use an explicit local batch manifest.")
     check.add_argument("--format", required=True, choices=("json", "android"),
                        help="Resource format (flat JSON or simple Android strings.xml).")
     check.add_argument("--base", required=True, type=Path, metavar="PATH",
@@ -108,6 +109,9 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     if command == "check-many":
         from .batch import main as batch_main
         return batch_main(arguments[start + 1:])
+    if command == "check-manifest":
+        from .manifest import main as manifest_main
+        return manifest_main(arguments[start + 1:])
     # The extra help-only command appears only when standalone root help
     # was requested. Every other non-batch invocation, including malformed
     # root flags before a legacy command, uses the unchanged original parser.
