@@ -30,16 +30,38 @@ class _BatchParser(argparse.ArgumentParser):
     def error(self, _message: str) -> None:
         # argparse's original message can contain arbitrary argument values.
         # Batch diagnostics disclose neither paths nor malformed labels.
-        self.print_usage(sys.stderr)
+        # Keep the established machine-visible error usage unchanged. The
+        # explicit --help output advertises the additional HTML format.
+        _parser(include_html=False, formats=self.legacy_formats).print_usage(sys.stderr)
         self.exit(2, "error: invalid check-many arguments; see check-many --help\n")
 
 
-def _parser(formats: tuple = ("json", "android")) -> argparse.ArgumentParser:
+def _html_requested(argv: Sequence[str]) -> bool:
+    # The old compact help/error usage remains byte-exact except standalone
+    # help and an explicitly selected HTML output. Do not mistake a literal
+    # manifest filename (after "--") for an output selection.
+    if tuple(argv) in (("-h",), ("--help",)):
+        return True
+    for index, token in enumerate(argv):
+        if token == "--":
+            break
+        if token == "--output=html" or (
+            token == "--output" and index + 1 < len(argv) and argv[index + 1] == "html"
+        ):
+            return True
+    return False
+
+
+def _parser(include_html: bool = False,
+            formats: tuple = ("json", "android")) -> argparse.ArgumentParser:
     parser = _BatchParser(
         prog="l10n-doctor check-many",
         description="Summarize checks for explicit target catalogs; no resource keys or file paths in the report.",
         allow_abbrev=False,
     )
+    # The pre-HTML Apple parser already showed the expanded input choices
+    # for explicitly selected Apple requests. Preserve those error bytes too.
+    parser.legacy_formats = formats
     # Collect the single-valued options too, so duplicates fail rather than
     # silently choose the last base, format or policy.
     parser.add_argument("--format", required=True, action="append", choices=formats)
@@ -49,7 +71,8 @@ def _parser(formats: tuple = ("json", "android")) -> argparse.ArgumentParser:
         help="One explicit target label and catalog; repeat 1-64 times.",
     )
     parser.add_argument("--placeholders", action="append", choices=("none", "named", "printf"))
-    parser.add_argument("--output", action="append", choices=("text", "json"))
+    parser.add_argument("--output", action="append",
+                        choices=("text", "json", "html") if include_html else ("text", "json"))
     return parser
 
 
@@ -214,7 +237,8 @@ def _diagnostic(message: str) -> int:
 
 
 def main(argv: Sequence[str]) -> int:
-    args = _parser(format_choices(argv)).parse_args(argv)
+    args = _parser(include_html=_html_requested(argv),
+                   formats=format_choices(argv)).parse_args(argv)
     try:
         format_name = _one(args.format)
         base_value = _one(args.base)
@@ -242,8 +266,12 @@ def main(argv: Sequence[str]) -> int:
         # unexpected preparation failure. Known catalog refusals stay specific.
         return _diagnostic("error: unable to prepare batch report")
 
-    payload = (json.dumps(report, ensure_ascii=True, indent=2)
-               if output == "json" else _render_text(report))
+    if output == "html":
+        from .html_report import render_html
+        payload = render_html(report)
+    else:
+        payload = (json.dumps(report, ensure_ascii=True, indent=2)
+                   if output == "json" else _render_text(report))
     try:
         print(payload, flush=True)
     except (OSError, ValueError):

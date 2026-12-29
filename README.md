@@ -320,8 +320,7 @@ such as `./-draft.json` or an absolute path.
 
 All catalogs use the same explicit `--format json`, `--format android` or
 `--format apple` and the respective format-specific subset and 4 MiB
-per-file limit. The base
-is loaded once as a reference; each explicitly supplied target is processed
+per-file limit. The base is loaded once as a reference; each explicitly supplied target is processed
 separately, even if different labels refer to the same file. No folders are
 discovered or changed. Single-value options cannot be repeated. An invalid
 argument or any unreadable/unsupported catalog invalidates the entire batch:
@@ -359,6 +358,41 @@ shared report. For actual keys or supported placeholder differences, rerun
 the relevant pair with `check` (optionally
 `--show-placeholder-coverage`) and handle that detailed report privately.
 
+### Offline HTML batch report
+
+For a human release review, use the optional `html` output on either
+`check-many` or `check-manifest`. It is the existing compact batch report
+rendered as a self-contained HTML document; it has the same findings,
+coverage counts, label order, and exit status as text or JSON.
+
+```sh
+python -B -m l10n_doctor check-many --format json --base examples/en.json --target ko-before examples/ko.json --target ko-after examples/ko-fixed.json --placeholders named --output html > ../l10n-batch-report.html
+python -B -m l10n_doctor check-manifest examples/android/check-manifest.json --output html > ../l10n-android-report.html
+python -B -m l10n_doctor check-manifest examples/apple/check-manifest.json --output html > ../l10n-apple-report.html
+```
+
+Open the resulting document in a browser. The overview shows the configured
+format and placeholder mode, base size, target counts and finding totals.
+Each target card shows the same count-only finding and coverage categories
+as JSON. All three explicit resource formats use the same count-only
+layout; Apple's unsupported object placeholders (such as `%@`) still count
+as skipped under the existing `printf` mode. Section links and a target index
+support keyboard navigation;
+the index starts collapsed for more than eight targets. Responsive layout,
+light/dark appearance, and print styling are included. No script, external
+asset, network request, or hidden catalog discovery is needed. Explicit
+labels are shown, but no catalog paths, resource keys, translation text or
+placeholder signatures. Choose non-sensitive labels before sharing. The
+same coverage limitations apply; checked is not a correctness verdict.
+
+The command writes to stdout only. The shell redirection in these examples
+is the caller's choice; keep reports outside catalog inputs. Exit 1 means
+the valid report contains findings; exit 2 means invalid input or output
+failure and invalid input never produces a partial HTML report. Text
+remains the default; JSON is unchanged and remains the machine-readable
+contract. Detailed single-pair `check` continues to support text and JSON
+only.
+
 ## Reuse a release manifest in CI
 
 For repeatable multi-locale checks, keep the exact comparison inputs in a
@@ -390,9 +424,10 @@ python -B -m l10n_doctor check-manifest examples/apple/check-manifest.json --out
 ```
 
 All three examples exit 1 (one clean target, one target with four findings).
-The report is exactly the corresponding `check-many` text or JSON report.
-The same count-only fields, labels, placeholder modes and exit statuses
-apply; omit `--output json` for text. The reference catalog is read once;
+The report is exactly the corresponding `check-many` text, JSON or
+opt-in HTML report. The same count-only fields, labels, placeholder modes
+and exit statuses apply; omit the output option for text. The reference
+catalog is read once;
 each explicitly listed target is a separate comparison. Invalid manifest,
 path or catalog (even a late target) exits 2 with a safe diagnostic on
 stderr and no partial report. Paths, resource keys, values and signatures
@@ -542,6 +577,10 @@ no external account or model is required by the tool.
   번역문은 노출하지 않습니다. 대상은 1–64개이며 합계는 비교별 합산
   (고유 키 수 아님)입니다. 잘못된 입력 하나라도 있으면 전체 보고서 없이
   종료 코드 2입니다.
+- `check-many`와 `check-manifest`의 `--output html`은 JSON·Android·Apple
+  비교 결과를 같은 숫자 집계의 오프라인 HTML로 제공합니다. 대상별 카드, 키보드 탐색, 모바일·
+  다크 모드·인쇄 레이아웃을 제공하며 경로·리소스 키·번역문·서명을
+  노출하지 않습니다. 기존 기본 텍스트·JSON 및 종료 코드도 유지합니다.
 - 반복 배포 검사는 `check-manifest translation-check.json --output json`으로
   실행할 수 있습니다. 명시한 매니페스트와 파일만 읽으며 모든 파일 경로는
   매니페스트가 있는 폴더 기준입니다. 상위/절대 경로 및 폴더 외부로 연결된

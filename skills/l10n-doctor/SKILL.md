@@ -107,6 +107,14 @@ expand the selected scope or create/edit the manifest without authority.
 If creating a CI gate, use reviewed source and literal arguments without
 credentials or untrusted shell substitutions.
 
+For a human-readable release review, `check-many` and `check-manifest`
+also accept `--output html` for all three explicit resource formats. The offline report contains the same
+count-only metadata as the batch JSON, including explicit labels and
+per-target coverage. Use non-sensitive labels, and never treat the
+coverage counts as runtime verification. The tool writes only stdout;
+redirect it to a report outside the catalog inputs only if the user asks
+for a saved report. Detailed `check` remains text/JSON only.
+
 ## Verify and report
 
 - Exit 0: zero findings under the checks performed. Report the scope and
