@@ -165,6 +165,68 @@ with that format remain string-only and refuse plural/mixed XML. This
 new explicit command supports text/JSON only; it does not flatten
 plurals into the flat catalog or HTML batch schema.
 
+### Android strings and plurals in one file
+
+The official [Android string-resource guide](https://developer.android.com/guide/topics/resources/string-resource)
+allows strings and plural groups together inside one resource XML file.
+Use the separate `check-android-mixed` command when the team maintains that
+layout. There is no need to split a supported file into generated files.
+
+```sh
+python -B -m l10n_doctor check-android-mixed --base examples/android-mixed/values/strings.xml --target examples/android-mixed/values-ko/strings.xml --base-require one --placeholders printf --output json
+```
+
+The synthetic Korean draft exits 1 with four string findings (missing,
+extra, blank, placeholder mismatch) and four plural findings (missing
+group, extra group, missing required `other`, placeholder mismatch).
+The corrected draft exits 0 despite English having `one` and `other`
+while Korean has only `other`:
+
+```sh
+python -B -m l10n_doctor check-android-mixed --base examples/android-mixed/values/strings.xml --target examples/android-mixed/values-ko-fixed/strings.xml --base-require one --placeholders printf
+```
+
+- Each input is one explicit trusted regular file (4 MiB, no discovery,
+  no writes or network). It must be BOM-free UTF-8 XML 1.0 with one
+  attribute-free `<resources>` root and only the two supported direct
+  children from the simple-string and plural-only subsets above. An empty
+  root and files containing only one of the two types are also valid.
+  Each file permits up to 20,000 string keys and 20,000 plural groups,
+  subject to the 4 MiB limit. All other resource types (including
+  `string-array`), unexpected attributes, nested markup, declarations
+  or Android quote/escape/reference regions are refused, never ignored.
+  XML declaration for XML 1.0 and UTF-8 is optional; DTDs, declared
+  entities, namespaces, processing instructions and CDATA are refused.
+- Resource identity is **type + name**: `R.string.coins` and
+  `R.plurals.coins` are separate. Names are unique within their own type;
+  the same name can appear in both. A resource moving between types is
+  not a rename or a parity match. Per-type order in the source file is
+  irrelevant. String findings and placeholder coverage use the existing
+  string policy; plural findings and coverage use the existing
+  `check-plurals` local rules (including `other` for every present
+  group and optional distinct side-specific required quantities).
+- `--placeholders none` (default) or `printf` applies to both types.
+  The narrow grammar checks shared string keys and same-group+quantity
+  items under their respective policies. No locale inference, fallback
+  simulation, AAPT, resource merging or runtime-format verification.
+- The default text and optional JSON report are count-only. The new JSON
+  contract has `android_mixed_schema_version: 1`, `status`,
+  `placeholder_mode`, total `finding_records`, a `strings` section
+  with key counts, the four existing string finding counts and count-only
+  placeholder coverage, and a `plurals` section identical to the
+  count-only plural JSON report above. Total records are the sum of both
+  sections, not distinct names. Add `--details` for one optional
+  top-level `findings` array with only `resource_type` (`string` or
+  `plurals`), `name`, `quantity` (null for strings and group-level
+  findings), and `code`. Rows are strings first, then plurals, in each
+  policy's existing deterministic order. Handle identifiers privately;
+  raw values, placeholder signatures and paths never appear.
+- Valid input exits 0 or 1 according to the combined finding count;
+  either unsupported or invalid input or invalid arguments exits 2
+  with no partial report. The existing `check --format android`,
+  `check-many`, `check-manifest` and `check-plurals` still retain their
+  original string-only or plural-only behavior.
+
 ### Apple plain-text string resources
 
 For an app or game using manually managed iOS or macOS
@@ -660,6 +722,12 @@ no external account or model is required by the tool.
   숫자 집계만, `--details`를 추가하면 그룹 ID·수량만 표시합니다.
   명시적 `printf` 검사는 같은 그룹+수량 항목끼리만 수행하며, CLDR/ICU
   규칙·Android 폴백·AAPT·런타임을 검증하지 않습니다.
+- `check-android-mixed`는 하나의 Android XML 파일 안에 있는 단순
+  문자열과 복수형을 파일 분리 없이 함께 검사합니다. 타입과 이름을
+  별개로 비교해 `R.string.coins`와 `R.plurals.coins`를 혼동하지
+  않습니다. 기본 집계는 타입별 숫자와 전체 발견 건수만 출력하며,
+  `--details`는 타입·이름·수량·코드만 표시합니다. 다른 리소스
+  타입이나 미지원 구문이 포함되면 전체를 거부합니다.
 - `--format apple`은 BOM 없는 UTF-8의 큰따옴표 키·값, 세미콜론,
   C 스타일 블록 주석 및 문서에 명시한 제한된 이스케이프만 지원합니다.
   iOS/macOS `Localizable.strings` 소스 파일의 비교용이며, plist·

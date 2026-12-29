@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<resources>
+    <plurals name="coins">
+        <item quantity="other">%1$s 코인</item>
+    </plurals>
+    <string name="coins">코인</string>
+    <string name="pause">   </string>
+    <string name="welcome">환영합니다</string>
+    <string name="legacy">이전 메뉴</string>
+    <plurals name="lives"><item quantity="one">%1$d 목숨</item></plurals>
+</resources>
