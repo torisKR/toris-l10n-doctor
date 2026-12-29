@@ -1,6 +1,6 @@
 ---
 name: l10n-doctor
-description: Compare explicit flat JSON catalogs, supported simple Android strings.xml catalogs, or supported Apple plain-text .strings catalogs or explicit Android plain-text plural groups or mixed simple string/plural XML files, or supported Godot single-table localization CSV or singular gettext POT/PO for an app or game using the offline Toris L10n Doctor CLI. Use before a translation release, localization PR, or CI preflight.
+description: Compare explicit flat JSON catalogs, supported simple Android strings.xml catalogs, or supported Apple plain-text .strings catalogs or explicit Android plain-text plural groups or mixed simple string/plural XML files, or supported Godot single-table localization CSV or singular gettext POT/PO, or compare explicit before/after flat-catalog release pairs for an app or game using the offline Toris L10n Doctor CLI. Use before a translation release, localization PR, or CI preflight.
 ---
 
 # Localization preflight
@@ -212,6 +212,33 @@ input. Keep the original files; do not strip unsupported structures,
 run msgmerge, compile, or claim locale/Godot runtime validation.
 Use the README for exact supported strings/comments/header bounds.
 
+## Compare release snapshots
+
+When a project has an existing translation backlog, compare two explicitly
+chosen before/after pairs under the same flat-catalog format and narrow
+placeholder mode. Do not infer snapshots from Git history or discover files:
+
+```sh
+python -B -m l10n_doctor compare-release --format json --before-base "OLD_BASE.json" --before-target "OLD_TARGET.json" --after-base "NEW_BASE.json" --after-target "NEW_TARGET.json" --placeholders named --output json
+```
+
+Default `--fail-on after` gates all after findings. Only use
+`--fail-on new-or-changed` for an explicitly chosen incremental gate:
+new exact key+code identities and changed normalized signature pairs on
+retained mismatches gate the result; resolved or unchanged identities do
+not. Changed is not a claim of worsening. Always report the after status
+and finding counts separately from the selected gate; gate exit 0 can
+have after findings. Review formerly checked keys now unsupported, blank
+or not shared, which are disclosed but do not themselves gate the result.
+A clean gate is neither full placeholder coverage nor translation correctness.
+
+This command accepts only the existing flat JSON/Android/Apple subsets,
+reads four role paths with the same bounds and returns counts only,
+including the prior coverage transitions. It never prints keys, copy,
+signatures or paths. Any invalid input or argument exits 2 with no report.
+Keep snapshots stationary, avoid broad discovery and do not reconstruct
+unsupported resources or mutate original files.
+
 ## Portable local CLI
 
 If a reviewed `l10n-doctor.pyz` built from this project is already
@@ -235,11 +262,13 @@ local file-creation action; ordinary localization scans remain read-only.
 
 ## Verify and report
 
-- Exit 0: zero findings under the checks performed. Report the scope and
+- Exit 0: zero findings under the selected gate. For an explicitly chosen
+  incremental release gate, also report any remaining after findings. Report the scope and
   limits; don't claim runtime localization correctness or blanket placeholder
   coverage.
-- Exit 1: group findings by code and point to exact key identifiers in the
-  actual report. Retain key spelling and placeholder identities.
+- Exit 1: group findings by code. Only when the selected report actually
+  contains identifiers, point to the exact keys and keep them private.
+  Count-only modes do not expose keys or signatures.
 - Exit 2: do not treat the run as a completed comparison. Report the
   argument/input error (or report output error) and correct it if authorized.
 

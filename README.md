@@ -849,6 +849,80 @@ If a maintainer or CI needs details for one failing locale, run the
 corresponding explicit `check` separately and keep the detailed report
 private. Do not treat exit 0 as runtime localization verification.
 
+## Compare two release snapshots
+
+A project may already have translation findings while a team fixes them.
+A plain before/after count can hide a new missing key when a different
+missing key is fixed. Compare one explicit language pair from each of two
+snapshots with the same local checks:
+
+```sh
+python -B -m l10n_doctor compare-release --format json --before-base examples/release/before-en.json --before-target examples/release/before-ko.json --after-base examples/release/after-en.json --after-target examples/release/after-ko.json --placeholders named --fail-on new-or-changed --output json
+```
+
+The synthetic game has **three before and three after findings**, but
+two resolved, two new and one retained. The retained placeholder mismatch's
+normalized signatures changed. This example exits 1 under either gate;
+the `new-or-changed` gate counts the two new findings plus that changed
+retained mismatch, not just a difference in total count.
+
+Select four explicit trusted stationary local files in the same format
+(`json`, `android` or `apple`, using the exact existing flat-catalog
+subsets and the 4 MiB per-file limit). Relative paths use the caller's
+working directory. The four roles may intentionally point to the same
+file; each role is read once. The caller, not the tool, chooses matching
+language pairs and selects the same placeholder mode for both snapshots.
+No Git checkout, revision selection, locale inference, file discovery,
+writes or network connections are performed. Do not pass plural/mixed
+Android XML, Godot CSV or gettext files to this command.
+
+Choose the gate deliberately:
+
+| `--fail-on` | Exit 1 when |
+| --- | --- |
+| `after` (default) | Any after finding exists, including retained findings |
+| `new-or-changed` | A finding identity is new, or a retained supported mismatch's normalized signature pair changed |
+
+Use the default for a clean-catalog release gate. The explicitly opted-in
+incremental gate can exit 0 while the after snapshot still has findings;
+always examine `after` as well as `gate`. A finding identity is its
+exact case-sensitive, unnormalized key and existing finding code. A
+different code at the same key is one resolved and one new identity.
+A renamed key is not inferred to be the same key. A retained finding
+does not establish the translation is unchanged. A changed retained
+placeholder mismatch means the normalized base or target signature pair
+differs; it does **not** mean worsening, severity or changed raw prose.
+
+Both count-only text (default) and JSON reports always show before/after
+finding totals and placeholder coverage. The separate `release_schema_version: 1`
+JSON contract has `status` equal to after status (not gate status),
+`format`, `placeholder_mode`, and `before` and `after` sections with
+status, base/target key counts, finding counts and the five existing
+batch coverage counts. Under `changes`, `new`, `resolved` and
+`retained` each have `finding_records` and four fixed `finding_counts`
+codes (including zeroes). `changed_retained_mismatch` and
+`unchanged_retained` partition retained findings. The `gate` object
+has `fail_on`, its own status, finding record total and counts by code.
+The exit code follows the gate.
+
+The separate `previously_checked` object partitions formerly checked
+keys into still checked, now skipped for unsupported syntax, now skipped
+due to the existing blank-translation finding, or no longer shared.
+These transitions are **not** additional gate findings; examine them
+even if the gate is clean. For example, a changed placeholder expression
+can become unsupported and therefore stop being checked. Shared,
+checked, disabled and skipped counts describe the existing narrow
+comparison, not actual translation quality, runtime formatting,
+completeness or proof that a release is safe.
+
+No resource keys, original copy, signatures or file paths are emitted
+in either report format; there is no detail option. Use aggregate sharing
+when authorized, and rerun the existing explicit `check` privately if
+actual keys/signatures are required. An invalid argument or any invalid
+catalog, including the last role, exits 2 with a safe diagnostic and
+no partial report. These reports assess only the four selected files;
+keep source files unmodified and verify the complete app separately.
+
 ## Build a portable single-file CLI locally
 
 If your app/game repository is separate from the source checkout, you can
@@ -870,8 +944,8 @@ python -B tools/l10n-doctor.pyz check-manifest translation-check.json --output j
 
 It supports the same explicit commands, arguments, outputs, exit codes and
 relative path rules as `python -B -m l10n_doctor`, including Apple,
-Android plural-only and mixed-resource checks, Godot CSV and singular gettext checks, and offline HTML batch
-reports. A manifest still resolves its declared paths beside itself;
+Android plural-only and mixed-resource checks, Godot CSV, singular gettext,
+release comparison, and offline HTML batch reports. A manifest still resolves its declared paths beside itself;
 direct catalog paths still resolve from the caller's working directory.
 See the [Python zip application format](https://docs.python.org/3.9/library/zipapp.html).
 The archive is Python source, **not** a standalone native executable:
@@ -895,7 +969,7 @@ Build behavior and limits:
   partly written final file. This is not a crash-durability guarantee.
 - The source location is the directory containing the builder's
   `scripts/` parent, not the caller's cwd. An exact allowlist includes
-  the current runtime package's 16 Python files, the MIT `LICENSE`
+  the current runtime package's 17 Python files, the MIT `LICENSE`
   and a fixed root `__main__.py` startup file. It does not search the
   checkout, import its package when building, or bundle examples,
   catalogs, caches, Git metadata, configuration or arbitrary other files.
@@ -929,8 +1003,8 @@ python -B -m l10n_doctor check --format json --base examples/en.json --target ex
 
 | Exit status | Meaning |
 | --- | --- |
-| 0 | No findings under the checks performed |
-| 1 | At least one finding; CI can fail intentionally |
+| 0 | No findings under the selected gate (compare-release may opt into new/changed only) |
+| 1 | At least one finding under the selected gate; CI can fail intentionally |
 | 2 | Invalid arguments/input or report output failure; input errors emit no report |
 
 Use raw exit status rather than searching human-readable output. Text is the
@@ -1044,8 +1118,16 @@ no external account or model is required by the tool.
   문법으로 인한 생략(기준·번역 파일 구분)/빈 번역 우선/검사 비활성화
   상태를 보여줍니다. 발견 사항이나 종료 코드를 변경하지 않으며 런타임
   문법 검증을 보장하지 않습니다. 민감한 공통 키를 외부에 공유하지 마세요.
-- 종료 코드 0은 수행한 검사에서 문제 없음, 1은 발견 사항 있음,
-  2는 입력/인수 또는 출력 오류입니다.
+- `compare-release`는 같은 JSON·Android·Apple 형식과 검사 정책으로
+  명시한 이전/이후 기준·번역 파일 네 개를 비교합니다. 총 발견 건수가
+  같아도 신규·해결·유지 및 유지 서명 변경 건수를 구분합니다. 기본
+  `--fail-on after`는 이후 발견 전체를 실패로 처리하고, 명시적
+  `new-or-changed`는 신규 및 서명이 바뀐 유지 불일치만 실패로
+  처리합니다. 게이트 0이어도 이후 발견이 남을 수 있으며, 이전에
+  검사했던 키의 검사 생략 전환도 별도로 확인하세요. 원문·키·서명·
+  경로는 출력하지 않습니다.
+- 종료 코드 0은 선택한 게이트에서 발견 사항 없음, 1은 게이트 발견
+  사항 있음, 2는 입력/인수 또는 출력 오류입니다.
 - GitHub Actions 및 AI 작업에서 실제 결과에 따라 검토하되,
   누락 번역을 임의로 자동 작성하거나 원본을 변경하지 않습니다.
 

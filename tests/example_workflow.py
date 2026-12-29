@@ -228,6 +228,41 @@ def checked_gettext_examples():
     print("Gettext README example: five current entry findings, corrected singular PO clean, inputs unchanged.")
 
 
+def checked_release_examples():
+    paths=[EXAMPLES/"release"/name for name in
+           ("before-en.json","before-ko.json","after-en.json","after-ko.json")]
+    before=[(p.read_bytes(),p.stat().st_mtime_ns) for p in paths]
+    args=[sys.executable,"-B","-m","l10n_doctor","compare-release","--format","json",
+          "--before-base",str(paths[0]),"--before-target",str(paths[1]),
+          "--after-base",str(paths[2]),"--after-target",str(paths[3]),
+          "--placeholders","named"]
+    result=subprocess.run(args+["--fail-on","new-or-changed","--output","json"],
+                          cwd=ROOT,capture_output=True,timeout=20)
+    if result.returncode!=1 or result.stderr:
+        raise RuntimeError("Unexpected release comparison status")
+    report=json.loads(result.stdout)
+    changes=report["changes"]
+    if (report["before"]["finding_records"]!=3 or report["after"]["finding_records"]!=3 or
+            changes["new"]["finding_records"]!=2 or changes["resolved"]["finding_records"]!=2 or
+            changes["retained"]["finding_records"]!=1 or changes["changed_retained_mismatch"]!=1 or
+            report["gate"]["finding_records"]!=3):
+        raise RuntimeError("Unexpected equal-total release comparison")
+    if report["previously_checked"]!={"total":5,"still_checked":1,"now_skipped_unsupported":1,
+                                       "now_skipped_empty_translation":1,"no_longer_shared":2}:
+        raise RuntimeError("Unexpected release coverage transitions")
+    # An unchanged snapshot retains its backlog; the explicit incremental
+    # gate succeeds while the after report remains finding-bearing.
+    held=args.copy()
+    held[held.index("--after-base")+1]=str(paths[0])
+    held[held.index("--after-target")+1]=str(paths[1])
+    result=subprocess.run(held+["--fail-on","new-or-changed"],cwd=ROOT,capture_output=True,timeout=20)
+    if result.returncode!=0 or result.stderr or b"after findings" not in result.stdout or b"Gate (new-or-changed): clean" not in result.stdout:
+        raise RuntimeError("Unexpected retained-only release gate")
+    if [(p.read_bytes(),p.stat().st_mtime_ns) for p in paths]!=before:
+        raise RuntimeError("Release example inputs modified")
+    print("Release README example: equal finding totals, two new/two resolved/one changed retained, unchanged backlog opt-in gate clean.")
+
+
 def main():
     before = [(p.read_bytes(), p.stat().st_mtime_ns) for p in FILES]
     checked_run("ko.json", 1, [
@@ -258,6 +293,7 @@ def main():
     checked_mixed_android_examples()
     checked_godot_examples()
     checked_gettext_examples()
+    checked_release_examples()
 
 
 if __name__ == "__main__":

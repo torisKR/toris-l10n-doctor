@@ -1,0 +1,8 @@
+{
+  "welcome": "Welcome back, {player}!",
+  "old_setting": "Music",
+  "new_setting": "Vibration",
+  "hint": "Collect {n} stars",
+  "subtitle": "Stage complete",
+  "empty": "Continue"
+}

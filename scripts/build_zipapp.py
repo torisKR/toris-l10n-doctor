@@ -34,6 +34,7 @@ SOURCES = (
     "l10n_doctor/parser.py",
     "l10n_doctor/plural_cli.py",
     "l10n_doctor/policy.py",
+    "l10n_doctor/release_cli.py",
 )
 BOOTSTRAP = b"from l10n_doctor.cli import main\n\nraise SystemExit(main())\n"
 MAX_SOURCE_BYTES = 1024 * 1024
