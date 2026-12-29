@@ -27,6 +27,7 @@ SOURCES = (
     "l10n_doctor/batch.py",
     "l10n_doctor/cli.py",
     "l10n_doctor/formats.py",
+    "l10n_doctor/gettext_po.py",
     "l10n_doctor/godot_csv.py",
     "l10n_doctor/html_report.py",
     "l10n_doctor/manifest.py",
@@ -162,7 +163,7 @@ class ZipappContract(unittest.TestCase):
             "apple": [examples/"apple"/f/"Localizable.strings" for f in ("en.lproj","ko.lproj","ko-fixed.lproj")],
         }
         calls = [["--help"], ["-h"], ["--version"], [], ["bad-command"],
-                 ["check"], ["check-many"], ["check-manifest"], ["check-plurals"], ["check-android-mixed"], ["check-godot-csv"]]
+                 ["check"], ["check-many"], ["check-manifest"], ["check-plurals"], ["check-android-mixed"], ["check-godot-csv"], ["check-gettext"]]
         for fmt, (base, draft, clean) in paths.items():
             for target in (draft, clean, invalid):
                 for out in (None, "json", "text"):
@@ -203,6 +204,17 @@ class ZipappContract(unittest.TestCase):
                        "--base-locale","en","--target-locale","ko","--output","html"],
                       ["check-godot-csv","--file",str(examples/"godot/translations.csv"),
                        "--base-locale","en","--target-locale","PRIVATE_ARGUMENT!"]])
+        for path in (examples/"gettext/ko.po",examples/"gettext/ko-fixed.po",invalid):
+            for output in (None,"json"):
+                for details in (False,True):
+                    calls.append(["check-gettext","--template",str(examples/"gettext/messages.pot"),
+                                  "--translation",str(path),"--placeholders","printf"]+
+                                 ([] if output is None else ["--output",output])+
+                                 (["--details"] if details else []))
+        calls.extend([["check-gettext","--help"],
+                      ["check-gettext","--template",str(invalid),"--translation",str(examples/"gettext/ko.po")],
+                      ["check-gettext","--template",str(examples/"gettext/messages.pot"),
+                       "--translation",str(examples/"gettext/ko.po"),"--output","html"]])
         calls.extend([["check","--help"],["check-many","--help"],["check-manifest","--help"],
                       ["--unknown","check"],["check","--format","json","--base",str(invalid),"--target",str(invalid),
                        "--unknown","PRIVATE_ARGUMENT"],["check-many","--format","json","--base",str(paths["json"][0]),
@@ -221,6 +233,8 @@ class ZipappContract(unittest.TestCase):
              "--target","examples/android-mixed/values-ko-fixed/strings.xml","--base-require","one","--output","json"],
             ["check-godot-csv","--file","examples/godot/translations.csv","--base-locale","en",
              "--target-locale","ko","--target-locale","ja","--placeholders","named","--output","json"],
+            ["check-gettext","--template","examples/gettext/messages.pot","--translation","examples/gettext/ko.po",
+             "--placeholders","printf","--output","json"],
         )
         for args in relative_pairs:
             direct=self.process([sys.executable,"-B","-m","l10n_doctor",*args],cwd=ROOT)

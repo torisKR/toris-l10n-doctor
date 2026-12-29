@@ -1,0 +1,28 @@
+# Synthetic arcade game template.
+#, fuzzy
+msgid ""
+msgstr ""
+"Project-Id-Version: Toris Arcade Example\n"
+"Content-Type: text/plain; charset=CHARSET\n"
+
+#: scene/menu.gd:1
+msgctxt "navigation"
+msgid "Start"
+msgstr ""
+
+#: scene/round.gd:2
+msgctxt "round"
+msgid "Start"
+msgstr ""
+
+#, c-format
+msgid "Welcome, %1$s!"
+msgstr ""
+
+msgid "Sound"
+msgstr ""
+
+msgid ""
+"Press \"Start\".\n"
+"Choose a level."
+msgstr ""

@@ -1,0 +1,27 @@
+# Synthetic Korean translation draft.
+msgid ""
+msgstr ""
+"Language: ko\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+
+msgctxt "navigation"
+msgid "Start"
+msgstr "시작"
+
+#, fuzzy
+#| msgid "Begin"
+msgctxt "round"
+msgid "Start"
+msgstr "라운드 시작"
+
+#, c-format
+msgid "Welcome, %1$s!"
+msgstr "환영합니다!"
+
+msgid "Legacy menu"
+msgstr "이전 메뉴"
+
+msgid ""
+"Press \"Start\".\n"
+"Choose a level."
+msgstr ""

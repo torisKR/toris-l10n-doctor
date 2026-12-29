@@ -203,6 +203,31 @@ def checked_godot_examples():
     print("Godot README example: four cell findings, corrected multilingual CSV clean, inputs unchanged.")
 
 
+def checked_gettext_examples():
+    paths=[EXAMPLES/"gettext"/name for name in ("messages.pot","ko.po","ko-fixed.po")]
+    before=[(p.read_bytes(),p.stat().st_mtime_ns) for p in paths]
+    for path,status,count in ((paths[1],1,5),(paths[2],0,0)):
+        args=[sys.executable,"-B","-m","l10n_doctor","check-gettext","--template",str(paths[0]),
+              "--translation",str(path),"--placeholders","printf"]
+        result=subprocess.run(args+["--output","json"],cwd=ROOT,capture_output=True,timeout=20)
+        if result.returncode!=status or result.stderr:
+            raise RuntimeError("Unexpected gettext example exit")
+        report=json.loads(result.stdout)
+        if (report["finding_records"]!=count or report["template_entries"]!=5 or
+                report["translation_entries"]!=5 or report["context_entries"]!={"template":2,"translation":2}
+                or "findings" in report):
+            raise RuntimeError("Unexpected gettext example counts")
+        if status and (any(value!=1 for value in report["finding_counts"].values()) or
+                       report["placeholder_coverage"]["skipped_fuzzy"]!=1):
+            raise RuntimeError("Unexpected gettext missing/extra/blank/fuzzy/placeholder findings")
+        text=subprocess.run(args,cwd=ROOT,capture_output=True,timeout=20)
+        if text.returncode!=status or text.stderr or f"Finding records: {count}".encode() not in text.stdout:
+            raise RuntimeError("Unexpected gettext text example")
+    if [(p.read_bytes(),p.stat().st_mtime_ns) for p in paths]!=before:
+        raise RuntimeError("Gettext example inputs modified")
+    print("Gettext README example: five current entry findings, corrected singular PO clean, inputs unchanged.")
+
+
 def main():
     before = [(p.read_bytes(), p.stat().st_mtime_ns) for p in FILES]
     checked_run("ko.json", 1, [
@@ -232,6 +257,7 @@ def main():
     checked_plural_examples()
     checked_mixed_android_examples()
     checked_godot_examples()
+    checked_gettext_examples()
 
 
 if __name__ == "__main__":
