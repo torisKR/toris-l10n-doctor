@@ -80,6 +80,23 @@ makes the entire batch exit 2 with no report. If detailed keys are needed,
 rerun only the relevant explicitly authorized pair with `check`.
 Choose non-sensitive labels when sharing batch results.
 
+For a repeatable release or CI gate, run an existing, explicitly selected
+`check-manifest` file instead of rediscovering catalog paths on each run:
+
+```sh
+python -B -m l10n_doctor check-manifest "TRANSLATION-CHECK.json" --output json
+```
+
+The version-1 manifest declares `format`, relative `base`, 1–64 explicit
+`targets` (`label` and `path`), and optional `placeholders`. Follow the
+README's exact schema, portable path restrictions and trusted local-tree
+scope. Paths are relative to the manifest's containing directory, not the
+current working directory; the tool refuses outside resolutions and does
+not discover files. Use the same count-only batch reporting rules. Do not
+expand the selected scope or create/edit the manifest without authority.
+If creating a CI gate, use reviewed source and literal arguments without
+credentials or untrusted shell substitutions.
+
 ## Verify and report
 
 - Exit 0: zero findings under the checks performed. Report the scope and

@@ -288,6 +288,106 @@ shared report. For actual keys or supported placeholder differences, rerun
 the relevant pair with `check` (optionally
 `--show-placeholder-coverage`) and handle that detailed report privately.
 
+## Reuse a release manifest in CI
+
+For repeatable multi-locale checks, keep the exact comparison inputs in a
+local JSON file instead of rebuilding long command lines on each release.
+For example, an app or game repository can put `translation-check.json`
+at its root, next to a `locale` directory:
+
+```json
+{
+  "schema_version": 1,
+  "format": "json",
+  "base": "locale/en.json",
+  "targets": [
+    {"label": "ko-KR", "path": "locale/ko.json"},
+    {"label": "ja-JP", "path": "locale/ja.json"}
+  ],
+  "placeholders": "named"
+}
+```
+
+Run `python -B -m l10n_doctor check-manifest translation-check.json --output json`
+from an available tool checkout/import location. Actual synthetic examples
+in this repository use the existing JSON and Android catalogs:
+
+```sh
+python -B -m l10n_doctor check-manifest examples/check-manifest.json --output json
+python -B -m l10n_doctor check-manifest examples/android/check-manifest.json
+```
+
+Both examples exit 1 (one clean target, one target with four findings).
+The report is exactly the corresponding `check-many` text or JSON report.
+The same count-only fields, labels, placeholder modes and exit statuses
+apply; omit `--output json` for text. The reference catalog is read once;
+each explicitly listed target is a separate comparison. Invalid manifest,
+path or catalog (even a late target) exits 2 with a safe diagnostic on
+stderr and no partial report. Paths, resource keys, values and signatures
+are omitted; explicit valid target labels are report metadata.
+
+The manifest is one explicit plain regular UTF-8 JSON file without a BOM,
+at most 128 KiB. The manifest leaf cannot be a symlink or reparse point.
+The exact top-level fields are `schema_version` (integer 1), `format`
+(`json` or `android`), `base` (path), `targets` (1–64 objects with exactly
+`label` and `path`), and optional `placeholders` (`none` by default, `named`
+or `printf`). Duplicate keys, duplicate labels ignoring ASCII case,
+unknown fields, unsupported values and malformed JSON are errors. Labels
+use the same restrictions as `check-many`.
+
+All catalog paths are **relative to the containing directory of the
+manifest**, not the current working directory. Use forward slashes and
+ordinary nonempty path components, with at most 1,024 characters per path.
+Unicode names and internal spaces are supported. Absolute paths, drive or
+backslash paths, dot/parent or empty components, control/format characters,
+Windows device names, trailing dots/spaces, and reserved filename
+characters (`: * ? " < > |`) are rejected for portability. Put the manifest
+at a common ancestor of the intended catalogs. Each explicit catalog path
+must resolve inside that directory; a link resolving outside is refused.
+Existing catalog format restrictions and 4 MiB per-file limits still apply.
+No folders are discovered, and no file is written or uploaded. This is
+for a trusted, stationary local project, **not a race-proof sandbox** or
+an authorization boundary for untrusted manifests.
+
+### Example GitHub Actions gate
+
+If your repository already contains a reviewed copy of the tool at
+`tools/l10n-doctor` (for example, vendor the `l10n_doctor/` package from a
+specific reviewed commit), the following small workflow checks the same
+manifest every time. The process has no install-time dependencies and
+needs no credentials; the only checkout is the current repository, with
+credential persistence disabled. Review the vendored source and manifest
+before using them. Do not use secrets or privileged self-hosted runners
+for untrusted code; do not switch this example to `pull_request_target`.
+The compact report goes to the job log; no artifact is uploaded by this
+workflow. The command exits 1 on findings or 2 on invalid input, so both
+make the gate fail visibly.
+
+```yaml
+name: Localization gate
+on: [pull_request, push]
+permissions:
+  contents: read
+jobs:
+  localization:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@83679a892e2d95755f2dac6acb0bfd1e9ac5d548
+        with:
+          python-version: '3.12'
+      - name: Check explicit localization release scope
+        env:
+          PYTHONPATH: tools/l10n-doctor
+        run: python -B -m l10n_doctor check-manifest translation-check.json --output json
+```
+
+If a maintainer or CI needs details for one failing locale, run the
+corresponding explicit `check` separately and keep the detailed report
+private. Do not treat exit 0 as runtime localization verification.
+
 ## CI and automation
 
 Run the command as a build-project preflight. It works offline; don't pass
@@ -364,6 +464,10 @@ no external account or model is required by the tool.
   번역문은 노출하지 않습니다. 대상은 1–64개이며 합계는 비교별 합산
   (고유 키 수 아님)입니다. 잘못된 입력 하나라도 있으면 전체 보고서 없이
   종료 코드 2입니다.
+- 반복 배포 검사는 `check-manifest translation-check.json --output json`으로
+  실행할 수 있습니다. 명시한 매니페스트와 파일만 읽으며 모든 파일 경로는
+  매니페스트가 있는 폴더 기준입니다. 상위/절대 경로 및 폴더 외부로 연결된
+  파일은 거부합니다. 기존 배치와 동일한 숫자 집계 및 종료 코드를 사용합니다.
 - `--show-placeholder-coverage` 옵션은 공통 키의 실제 검사/미지원
   문법으로 인한 생략(기준·번역 파일 구분)/빈 번역 우선/검사 비활성화
   상태를 보여줍니다. 발견 사항이나 종료 코드를 변경하지 않으며 런타임
