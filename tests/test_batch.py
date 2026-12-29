@@ -318,25 +318,69 @@ class BatchContract(unittest.TestCase):
         self.c.write_bytes(b"unrequested malformed data")
         before = self.snapshot()
         args = self.args([("ko", self.a), ("ja", self.b)], "named")
-        # Instrument real file-open events while entering via the package's
-        # actual __main__, not a mock of the comparison or reader.
+        # Enter the real __main__ and count returned streams and actual
+        # bounded reads, not raw audit event multiplicity. CPython 3.9's
+        # pathlib uses io.open with a custom os.open opener, so a single
+        # stream emits two audit events. Keep auditing any watched path
+        # accessed outside our real Path.open wrapper as an unexpected open.
         snippet = r"""
 import json, os, runpy, sys
+from pathlib import Path
 arguments = json.loads(sys.argv[1])
 watched = json.loads(sys.argv[2])
 reverse = {path: label for label, path in watched.items()}
-counts = dict.fromkeys(watched, 0)
+counts = {label: {"attempts": 0, "streams": 0, "reads": [], "closed": 0,
+                  "audited": False, "unwrapped": 0} for label in watched}
+active = None
+original_open = Path.open
+class ObservedStream:
+    def __init__(self, stream, label):
+        self.stream = stream
+        self.label = label
+    def __enter__(self):
+        self.stream.__enter__()
+        return self
+    def __exit__(self, *args):
+        try:
+            return self.stream.__exit__(*args)
+        finally:
+            counts[self.label]["closed"] += int(self.stream.closed)
+    def __getattr__(self, name):
+        return getattr(self.stream, name)
+    def read(self, *args, **kwargs):
+        result = self.stream.read(*args, **kwargs)
+        counts[self.label]["reads"].append([list(args), kwargs, len(result)])
+        return result
+
+def open_observed(path, *args, **kwargs):
+    global active
+    label = reverse.get(os.fsdecode(path))
+    if label is None:
+        return original_open(path, *args, **kwargs)
+    counts[label]["attempts"] += 1
+    assert active is None
+    active = label
+    try:
+        stream = original_open(path, *args, **kwargs)
+    finally:
+        active = None
+    counts[label]["streams"] += 1
+    return ObservedStream(stream, label)
+
 def observe(event, values):
     if event == "open" and not isinstance(values[0], int):
-        opened = os.fsdecode(values[0])
-        if opened in reverse:
-            counts[reverse[opened]] += 1
+        label = reverse.get(os.fsdecode(values[0]))
+        if label is not None:
+            counts[label]["audited"] = True
+            if active != label:
+                counts[label]["unwrapped"] += 1
+Path.open = open_observed
 sys.addaudithook(observe)
 sys.argv = ["l10n_doctor"] + arguments
 try:
     runpy.run_module("l10n_doctor", run_name="__main__")
 except SystemExit:
-    print("audit-open-counts: " + json.dumps(counts), file=sys.stderr)
+    print("actual-read-counts: " + json.dumps(counts), file=sys.stderr)
     raise
 """
         watch = {"base": str(self.base), "a": str(self.a), "b": str(self.b), "unused": str(self.c)}
@@ -347,10 +391,15 @@ except SystemExit:
         self.assertEqual(result.returncode, 1, result)
         self.assertEqual(json.loads(result.stdout)["status"], "findings")
         line = result.stderr.decode("utf-8").strip()
-        self.assertTrue(line.startswith("audit-open-counts: "), line)
-        self.assertEqual(
-            json.loads(line.split(": ", 1)[1]), {"base": 1, "a": 1, "b": 1, "unused": 0},
-        )
+        self.assertTrue(line.startswith("actual-read-counts: "), line)
+        idle = {"attempts": 0, "streams": 0, "reads": [], "closed": 0,
+                "audited": False, "unwrapped": 0}
+        expected = {label: {"attempts": 1, "streams": 1,
+                            "reads": [[[4 * 1024 * 1024 + 1], {}, Path(path).stat().st_size]],
+                            "closed": 1, "audited": True, "unwrapped": 0}
+                    for label, path in watch.items() if label != "unused"}
+        expected["unused"] = idle
+        self.assertEqual(json.loads(line.split(": ", 1)[1]), expected)
         self.assertEqual(self.snapshot(), before)
         # Validate rejected arguments before any catalog I/O.
         rejected = self.args([("ko", self.a), ("KO", self.b)], "named")
@@ -361,7 +410,9 @@ except SystemExit:
         self.assertEqual(result.returncode, 2)
         self.assertEqual(result.stdout, b"")
         line = result.stderr.decode("utf-8").splitlines()[-1]
-        self.assertEqual(json.loads(line.split(": ", 1)[1]), dict.fromkeys(watch, 0))
+        self.assertTrue(line.startswith("actual-read-counts: "), line)
+        self.assertEqual(json.loads(line.split(": ", 1)[1]), dict.fromkeys(watch, idle))
+        self.assertEqual(self.snapshot(), before)
 
     def test_summary_matches_each_actual_pair_with_coverage(self):
         self.named_fixtures()
