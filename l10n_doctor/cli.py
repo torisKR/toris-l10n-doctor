@@ -12,14 +12,19 @@ from .parser import CatalogError, load_json_catalog
 from .policy import compare_catalogs, compare_with_placeholder_coverage
 
 
-def _parser() -> argparse.ArgumentParser:
+def _parser(include_batch: bool = False) -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="l10n-doctor",
-        description="Check two explicit localization catalogs offline.",
+        description=("Check two or more explicit localization catalogs offline."
+                     if include_batch else "Check two explicit localization catalogs offline."),
     )
     parser.add_argument("--version", action="version", version=__version__)
     commands = parser.add_subparsers(dest="command", required=True)
     check = commands.add_parser("check", help="Compare a target catalog with its base.")
+    if include_batch:
+        # The dedicated parser owns the new command itself. Do not add the
+        # command to legacy check parsing: its usage/error bytes stay exact.
+        commands.add_parser("check-many", help="Summarize checks for explicit target catalogs.")
     check.add_argument("--format", required=True, choices=("json", "android"),
                        help="Resource format (flat JSON or simple Android strings.xml).")
     check.add_argument("--base", required=True, type=Path, metavar="PATH",
@@ -95,7 +100,21 @@ def _discard_failed_stdout() -> None:
 
 
 def main(argv: Optional[Sequence[str]] = None) -> int:
-    args = _parser().parse_args(argv)
+    arguments = sys.argv[1:] if argv is None else argv
+    # argparse also permits a literal "--" before a subcommand. Intercept
+    # that spelling for the new command too, without touching legacy check.
+    start = 1 if arguments and arguments[0] == "--" else 0
+    command = arguments[start] if len(arguments) > start else None
+    if command == "check-many":
+        from .batch import main as batch_main
+        return batch_main(arguments[start + 1:])
+    # The extra help-only command appears only when standalone root help
+    # was requested. Every other non-batch invocation, including malformed
+    # root flags before a legacy command, uses the unchanged original parser.
+    # Do not search arbitrary argv for a command-like word: a catalog path
+    # or other argument may legitimately be named "check-many".
+    root_help = tuple(arguments) in (("-h",), ("--help",), ("--h",), ("--he",), ("--hel",))
+    args = _parser(include_batch=root_help).parse_args(arguments)
     loader = load_json_catalog
     if args.format == "android":
         # Keep JSON's previous parser and avoid importing XML support until

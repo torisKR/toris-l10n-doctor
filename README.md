@@ -227,6 +227,67 @@ input pair. Unsupported XML structure or encoding still exits 2 without
 a report; only an unsupported placeholder dialect inside a supported
 resource value is recorded as a skipped key.
 
+## Summarize multiple explicit targets
+
+Compare one base with several known locale catalogs when preparing a
+localization release. The opt-in `check-many` command produces a compact
+count-only report instead of repeating every resource key across large
+translations:
+
+```sh
+python -B -m l10n_doctor check-many --format json --base examples/en.json --target ko-before examples/ko.json --target ko-after examples/ko-fixed.json --placeholders named --output json
+```
+
+The synthetic example exits 1: one target has four findings, the other is
+clean. Omit `--output json` for text with one summary line per target.
+Repeat `--target LABEL PATH` for **1–64** explicit target comparisons;
+each label must have 1–64 ASCII letters, digits, hyphens or underscores,
+start with a letter or digit, and be unique ignoring ASCII case. Labels are
+chosen by you, not inferred from files, paths or runtime locale eligibility.
+Labels retain their exact spelling and results sort by label, regardless of
+argument order. To supply a dash-leading filename, use its relative form
+such as `./-draft.json` or an absolute path.
+
+All catalogs use the same explicit `--format json` or `--format android`
+and the existing format-specific subset and 4 MiB per-file limit. The base
+is loaded once as a reference; each explicitly supplied target is processed
+separately, even if different labels refer to the same file. No folders are
+discovered or changed. Single-value options cannot be repeated. An invalid
+argument or any unreadable/unsupported catalog invalidates the entire batch:
+exit 2 with only safe diagnostics on stderr and no partial report. Valid
+inputs exit 0 if all comparisons have no findings, or 1 if any has findings.
+
+The same conservative `--placeholders none|named|printf` policy applies
+(default `none`), with the same findings and shared-key coverage decisions
+as an individual `check`. Coverage **counts** are always included in a
+batch, not the key lists or individual signatures. Each comparison's
+`shared_keys` is partitioned into `checked`, `skipped_unsupported`,
+`skipped_empty_translation`, and `not_checked_disabled`. Checked includes
+supported comparisons even if they found a mismatch or both signatures are
+empty; skipped or disabled are not passes. A clean exit under the local
+checks is not runtime validation.
+
+The batch JSON contract is separate from the individual check's unchanged
+schema:
+
+- `batch_schema_version: 1`, `status`, `format`, `placeholder_mode`,
+  `base_keys`, `target_count`.
+- `summary`: `clean_targets`, `finding_targets`, `target_keys` (sum over
+  targets), `finding_records`, `finding_counts` (all four existing codes,
+  including zero counts), and `placeholder_coverage` (the five count
+  fields above).
+- `targets`: sorted rows with `label`, `status`, `target_keys`,
+  `finding_records`, `finding_counts`, and `placeholder_coverage` for each
+  comparison.
+
+All summary findings and coverage counts are **sums over comparisons**,
+not a deduplicated count of project resource keys. The report contains your
+explicit labels and numeric counts, not resource keys, translation text,
+placeholder signatures or catalog paths. Choose labels appropriate for a
+shared report. For actual keys or supported placeholder differences, rerun
+the relevant pair with `check` (optionally
+`--show-placeholder-coverage`) and handle that detailed report privately.
+
 ## CI and automation
 
 Run the command as a build-project preflight. It works offline; don't pass
@@ -297,6 +358,12 @@ no external account or model is required by the tool.
 - 플레이스홀더 검사는 기본적으로 꺼져 있습니다. 프로젝트 문법에 맞춰
   `named` 또는 `printf`를 선택하고, 미지원 문법은 해당 키의
   플레이스홀더 검사에서 생략되는 점에 유의하세요.
+- 여러 명시적 번역 파일은
+  `check-many --format json --base BASE.json --target ko-KR KO.json --target ja-JP JA.json`처럼
+  비교할 수 있습니다. 각 대상의 숫자 집계만 출력하며 파일 경로·키·
+  번역문은 노출하지 않습니다. 대상은 1–64개이며 합계는 비교별 합산
+  (고유 키 수 아님)입니다. 잘못된 입력 하나라도 있으면 전체 보고서 없이
+  종료 코드 2입니다.
 - `--show-placeholder-coverage` 옵션은 공통 키의 실제 검사/미지원
   문법으로 인한 생략(기준·번역 파일 구분)/빈 번역 우선/검사 비활성화
   상태를 보여줍니다. 발견 사항이나 종료 코드를 변경하지 않으며 런타임
