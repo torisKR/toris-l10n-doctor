@@ -75,6 +75,96 @@ and exit codes have the same contract as for JSON. Compare one explicit file
 pair; directory qualifiers, resource merging and locale fallback are not
 inferred.
 
+### Android plural resource preflight
+
+Use the separate `check-plurals` command when an Android app or game keeps
+quantity strings in explicit plural-only XML files (for example,
+`res/values/plurals.xml` and `res/values-ko/plurals.xml`):
+
+```sh
+python -B -m l10n_doctor check-plurals --base examples/plurals/values/plurals.xml --target examples/plurals/values-ko/plurals.xml --base-require one --placeholders printf --output json
+```
+
+This synthetic game draft exits 1 with five finding records: one missing
+group, one extra group, one missing required target `other` item, one
+blank target item, and one supported placeholder mismatch. The corrected
+Korean draft uses only `other` and exits 0:
+
+```sh
+python -B -m l10n_doctor check-plurals --base examples/plurals/values/plurals.xml --target examples/plurals/values-ko-fixed/plurals.xml --base-require one --placeholders printf
+```
+
+This is a local check, not an Android plural-rule engine. The official
+[quantity strings guide](https://developer.android.com/guide/topics/resources/string-resource#Plurals)
+explains that languages use different grammatical categories (for
+example, Korean uses `other` while English distinguishes `one`).
+The Android [ResourcesImpl source](https://android.googlesource.com/platform/frameworks/base/+/refs/heads/master/core/java/android/content/res/ResourcesImpl.java)
+shows a lookup of the selected quantity followed by `other` within the
+resolved resource. That fallback motivates the Doctor's conservative
+local requirement below; it does not simulate resource resolution.
+
+- Both sides require an explicit `other` item per **present** group.
+  If your translator or project's own rule profile requires additional
+  categories, add `--base-require one` or `--target-require few` etc.
+  Repeat each option for additional distinct categories; specifying
+  `other` once explicitly is fine. Options are local policy, not locale tags
+  or inferred language rules. The six supported category names are
+  `zero`, `one`, `two`, `few`, `many`, `other`.
+- Compare group IDs between the two explicit files. Groups present on only
+  one side are missing or extra findings; absent groups do not create
+  fictitious missing-category records. For every present group, separately
+  check that side's required categories and flag blank explicit items.
+  Category membership can differ by language: an item present only in
+  one file is **not** itself a parity finding.
+- The default placeholder mode is `none`. Opt-in `--placeholders printf`
+  uses the existing narrow `%s`/`%d` grammar only on matching
+  group+quantity identities with two nonblank decoded values. It does not
+  infer how different categories correspond or compare a missing category
+  with `other`. Unsupported syntax, blank items and disabled checks are
+  counted as skipped/disabled, not passes. Even a supported comparison is
+  not proof that app formatting calls are correct.
+- This command accepts only UTF-8 XML 1.0 without a BOM, up to 4 MiB
+  and 20,000 plural groups per file. The root must be attribute-free
+  `<resources>`, with only direct `<plurals name="...">` groups and
+  direct `<item quantity="...">` plain-text children. Each group must
+  contain at least one item; an empty root is valid. Names use the same
+  conservative ASCII identifier grammar as simple Android strings
+  (1–256 characters); exact names and quantity values are unique.
+  Comments are allowed outside items. XML predefined/numeric entities
+  are decoded; DTDs/entity declarations, namespaces, CDATA, processing
+  instructions, other attributes, mixed resource types, nested markup,
+  Android escape/quote regions and leading resource references are
+  refused, not silently skipped. Unsupported input is exit 2. No AAPT,
+  resource merging, runtime quantities, CLDR/ICU rule validation or
+  translation correctness checks are performed.
+- All reports default to count-only text (or opt-in `--output json`).
+  Add `--details` for the exact group IDs and quantity in each finding,
+  and handle that detailed report privately; raw text, signatures and paths
+  are never reported. Input paths are explicit trusted regular files
+  (including explicitly selected links to ordinary regular files), no
+  folder discovery, writes or network. Invalid arguments or either invalid
+  input exit 2 with stderr only and no partial report. Valid comparison
+  exits 1 on local findings or 0 otherwise.
+
+The separate plural JSON contract uses `plural_schema_version: 1`,
+`status`, the required category lists by side, `placeholder_mode`,
+base/target/shared group counts, base/target/base-only/target-only item
+counts, `quantity_counts` (per-side number of groups with each explicit
+category), `finding_records` and `finding_counts` (seven fixed codes
+including zero counts). `placeholder_coverage` partitions shared
+group+quantity items into `checked`, `skipped_unsupported`,
+`skipped_blank` and `not_checked_disabled`, with `shared_items`
+as the total. Optional `findings` contains only `code`, `group`
+and `quantity` (null for missing/extra groups), in exact group-name
+order, group availability first, then base and target category checks
+in the six-category order above, then shared-category placeholder checks.
+The counts and exit code do not change when details are requested.
+
+Existing `check --format android`, `check-many` and `check-manifest`
+with that format remain string-only and refuse plural/mixed XML. This
+new explicit command supports text/JSON only; it does not flatten
+plurals into the flat catalog or HTML batch schema.
+
 ### Apple plain-text string resources
 
 For an app or game using manually managed iOS or macOS
@@ -170,6 +260,8 @@ See the official [Android string resource guide](https://developer.android.com/g
 and [localization guide](https://developer.android.com/guide/topics/resources/localization)
 for the broader platform behavior. The supported subset here is deliberately
 smaller: platform escaping and multi-resource XML are not implemented.
+Use the separate `check-plurals` command above for supported plain-text
+plural groups in explicit plural-only files.
 
 #### Supported Apple subset
 
@@ -562,6 +654,12 @@ no external account or model is required by the tool.
   파일 전체를 거부합니다. XML 복호화 후의 문자만 비교하며 AAPT,
   리소스 병합·기본 언어 폴백, Android 또는 ICU 런타임 검증 도구가
   아닙니다.
+- `check-plurals`는 별도 명시적 복수형 전용 XML 파일을 검사합니다.
+  존재하는 그룹의 `other` 항목 및 개발자가 지정한 각 파일의 로컬 필수
+  수량을 검사하며, 언어별 수량 목록이 같은지 강제하지 않습니다. 기본은
+  숫자 집계만, `--details`를 추가하면 그룹 ID·수량만 표시합니다.
+  명시적 `printf` 검사는 같은 그룹+수량 항목끼리만 수행하며, CLDR/ICU
+  규칙·Android 폴백·AAPT·런타임을 검증하지 않습니다.
 - `--format apple`은 BOM 없는 UTF-8의 큰따옴표 키·값, 세미콜론,
   C 스타일 블록 주석 및 문서에 명시한 제한된 이스케이프만 지원합니다.
   iOS/macOS `Localizable.strings` 소스 파일의 비교용이며, plist·

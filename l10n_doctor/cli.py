@@ -27,6 +27,7 @@ def _parser(include_batch: bool = False, formats: tuple = ("json", "android")) -
         # command to legacy check parsing: its usage/error bytes stay exact.
         commands.add_parser("check-many", help="Summarize checks for explicit target catalogs.")
         commands.add_parser("check-manifest", help="Use an explicit local batch manifest.")
+        commands.add_parser("check-plurals", help="Check explicit simple Android plural resources.")
     check.add_argument("--format", required=True, choices=formats,
                        help=("Resource format (flat JSON, simple Android strings.xml, or Apple plain-text .strings)."
                              if "apple" in formats else "Resource format (flat JSON or simple Android strings.xml)."))
@@ -114,6 +115,9 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     if command == "check-manifest":
         from .manifest import main as manifest_main
         return manifest_main(arguments[start + 1:])
+    if command == "check-plurals":
+        from .plural_cli import main as plural_main
+        return plural_main(arguments[start + 1:])
     # The extra help-only command appears only when standalone root help
     # was requested. Every other non-batch invocation, including malformed
     # root flags before a legacy command, uses the unchanged original parser.

@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Corrected synthetic draft. Korean forms need not copy English categories. -->
+    <plurals name="game_coins">
+        <item quantity="other">코인 %d개</item>
+    </plurals>
+    <plurals name="game_rounds">
+        <item quantity="other">라운드 %d회</item>
+    </plurals>
+    <plurals name="game_lives">
+        <item quantity="other">남은 생명 %d개</item>
+    </plurals>
+    <plurals name="game_levels">
+        <item quantity="other">레벨 %d개</item>
+    </plurals>
+</resources>

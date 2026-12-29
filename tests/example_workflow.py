@@ -121,6 +121,38 @@ def checked_apple_examples():
     print("Apple README example: expected findings, corrected catalog clean, object arguments skipped, inputs unchanged.")
 
 
+def checked_plural_examples():
+    root=EXAMPLES/"plurals"
+    paths=[root/folder/"plurals.xml" for folder in ("values","values-ko","values-ko-fixed")]
+    before=[(p.read_bytes(),p.stat().st_mtime_ns) for p in paths]
+    outcomes=[]
+    for target,status in ((paths[1],1),(paths[2],0)):
+        args=[sys.executable,"-B","-m","l10n_doctor","check-plurals",
+              "--base",str(paths[0]),"--target",str(target),"--base-require","one",
+              "--placeholders","printf"]
+        result=subprocess.run(args+["--output","json"],cwd=ROOT,capture_output=True,timeout=20)
+        if result.returncode!=status or result.stderr:
+            raise RuntimeError("Unexpected plural example exit status")
+        report=json.loads(result.stdout)
+        if report["required_quantities"]!={"base":["one","other"],"target":["other"]}:
+            raise RuntimeError("Unexpected plural required local policy")
+        if report["finding_records"]!=(5 if status else 0) or "findings" in report:
+            raise RuntimeError("Unexpected count-only plural report")
+        text=subprocess.run(args,cwd=ROOT,capture_output=True,timeout=20)
+        if text.returncode!=status or text.stderr or "Resource IDs omitted" not in text.stdout.decode("utf-8"):
+            raise RuntimeError("Unexpected plural text example")
+        outcomes.append(report)
+    if outcomes[0]["finding_counts"]!={"missing_group":1,"extra_group":1,
+        "missing_required_base_quantity":0,"missing_required_target_quantity":1,
+        "blank_base_item":0,"blank_target_item":1,"placeholder_mismatch":1}:
+        raise RuntimeError("Unexpected plural finding kinds")
+    if (outcomes[1]["base_only_items"],outcomes[1]["target_only_items"])!=(4,0):
+        raise RuntimeError("Correct Korean quantity set must not create parity findings")
+    if [(p.read_bytes(),p.stat().st_mtime_ns) for p in paths]!=before:
+        raise RuntimeError("Plural inputs were modified")
+    print("Android plurals README example: five findings, corrected unequal quantity sets clean, inputs unchanged.")
+
+
 def main():
     before = [(p.read_bytes(), p.stat().st_mtime_ns) for p in FILES]
     checked_run("ko.json", 1, [
@@ -147,6 +179,7 @@ def main():
         raise RuntimeError("Android source example files were modified")
     print("Android README example: expected findings, fixed catalog clean, inputs unchanged.")
     checked_apple_examples()
+    checked_plural_examples()
 
 
 if __name__ == "__main__":
