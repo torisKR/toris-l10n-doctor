@@ -236,6 +236,14 @@ This command accepts only the existing flat JSON/Android/Apple subsets,
 reads four role paths with the same bounds and returns counts only,
 including the prior coverage transitions. It never prints keys, copy,
 signatures or paths. Any invalid input or argument exits 2 with no report.
+For QA/design review, the same command accepts `--output html` for a
+self-contained count-only before/after comparison with separate after and
+gate status, code-level changes, and coverage transitions. It adds no
+validation and keeps the same exit code. Save via an explicitly approved
+stdout redirection outside input catalogs only when a saved report is
+requested. No network, scripts, paths, original copy, keys or signatures
+are emitted; keep all sharing within the user's authorized scope.
+
 Keep snapshots stationary, avoid broad discovery and do not reconstruct
 unsupported resources or mutate original files.
 

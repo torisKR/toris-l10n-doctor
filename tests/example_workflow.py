@@ -250,6 +250,13 @@ def checked_release_examples():
     if report["previously_checked"]!={"total":5,"still_checked":1,"now_skipped_unsupported":1,
                                        "now_skipped_empty_translation":1,"no_longer_shared":2}:
         raise RuntimeError("Unexpected release coverage transitions")
+    html=subprocess.run(args+["--fail-on","new-or-changed","--output","html"],
+                        cwd=ROOT,capture_output=True,timeout=20)
+    if (html.returncode!=1 or html.stderr or b"Equal totals, different finding identities" not in html.stdout
+            or b'data-metric="changes.new.finding_records">2</dd>' not in html.stdout
+            or b'data-metric="changes.resolved.finding_records">2</dd>' not in html.stdout
+            or b'data-metric="changes.changed_retained_mismatch">1</dd>' not in html.stdout):
+        raise RuntimeError("Unexpected release HTML example")
     # An unchanged snapshot retains its backlog; the explicit incremental
     # gate succeeds while the after report remains finding-bearing.
     held=args.copy()

@@ -38,7 +38,7 @@ def _arguments(argv: Sequence[str]):
     parser.add_argument("--placeholders", action="append", choices=("none", "named", "printf"))
     parser.add_argument("--fail-on", action="append", choices=("after", "new-or-changed"),
                         help="Gate all after findings (default), or newly added/changed retained findings.")
-    parser.add_argument("--output", action="append", choices=("text", "json"))
+    parser.add_argument("--output", action="append", choices=("text", "json", "html"))
     args = parser.parse_args(argv)
     # All single-value options must be present exactly once if supplied.
     for values in vars(args).values():
@@ -205,8 +205,12 @@ def main(argv: Sequence[str]) -> int:
     try:
         format_name, paths, placeholders, fail_on, output = _arguments(argv)
         report = build_report(format_name, paths, placeholders, fail_on)
-        payload = (json.dumps(report, ensure_ascii=True, indent=2)
-                   if output == "json" else _render_text(report))
+        if output == "html":
+            from .release_html import render_html
+            payload = render_html(report)
+        else:
+            payload = (json.dumps(report, ensure_ascii=True, indent=2)
+                       if output == "json" else _render_text(report))
     except ReleaseError as exc:
         return _diagnostic(str(exc))
     except Exception:
