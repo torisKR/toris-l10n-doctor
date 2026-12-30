@@ -1,0 +1,8 @@
+{
+  "welcome": "{player}님, 다시 환영합니다!",
+  "old_setting": "음악",
+  "new_setting": "진동",
+  "hint": "별 {n}개 모으기",
+  "subtitle": "스테이지 완료",
+  "empty": "계속"
+}
