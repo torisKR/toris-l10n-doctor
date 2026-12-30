@@ -133,6 +133,61 @@ Run the platform's actual localization and runtime checks separately.
   explains import, locale selection and placeholder use. Local source checks
   do not prove correct import, runtime formatting, or locale fallback.
 
+## 5. Compare two known Git commits
+
+If your existing translation backlog blocks unrelated changes, compare the
+same selected language pair at two commits using the incremental gate.
+Run this POSIX shell example from your trusted app repository root, with a
+reviewed local archive already built as above. Both commits and their
+catalog blobs must already exist in the local Git repository. Replace the
+two full commit IDs and all four repository-relative paths with those you
+have reviewed. Choose ordinary tracked catalogs, not links, directories or
+Git LFS pointers; the example uses flat JSON with named placeholders.
+
+```sh
+(
+  before='REPLACE_WITH_FULL_BEFORE_COMMIT_SHA'
+  after='REPLACE_WITH_FULL_AFTER_COMMIT_SHA'
+  before_base='locale/en.json'
+  before_target='locale/ko.json'
+  after_base='locale/en.json'
+  after_target='locale/ko.json'
+
+  umask 077
+  export GIT_NO_LAZY_FETCH=1 GIT_NO_REPLACE_OBJECTS=1
+  for rev in "$before" "$after"; do
+    full=$(git rev-parse --verify --end-of-options "$rev^{commit}") || exit 2
+    [ "$rev" = "$full" ] || { echo 'Use full lowercase commit IDs.' >&2; exit 2; }
+  done
+  scratch=$(mktemp -d) || exit 2
+  trap 'status=$?; trap - 0; rm -rf -- "$scratch" || exit 2; exit "$status"' 0
+  trap 'exit 2' HUP INT TERM
+  git cat-file blob "$before:$before_base" > "$scratch/before-base.json" &&
+  git cat-file blob "$before:$before_target" > "$scratch/before-target.json" &&
+  git cat-file blob "$after:$after_base" > "$scratch/after-base.json" &&
+  git cat-file blob "$after:$after_target" > "$scratch/after-target.json" || exit 2
+  python3 -B tools/l10n-doctor.pyz compare-release --format json --before-base "$scratch/before-base.json" --before-target "$scratch/before-target.json" --after-base "$scratch/after-base.json" --after-target "$scratch/after-target.json" --placeholders named --fail-on new-or-changed --output json
+)
+```
+
+[Git revision/path syntax](https://git-scm.com/docs/gitrevisions) and
+[`git cat-file blob`](https://git-scm.com/docs/git-cat-file) read the selected
+committed bytes, not the working-tree files. No checkout switch, history
+inference or catalog discovery is needed. Use an ordinary local clone and
+a trusted private temporary directory outside the project. A missing commit,
+deleted path or failed scratch write exits 2 before the checker, with no
+comparison report; do not mistake this for zero findings. The subshell removes its new scratch
+directory on ordinary exit, including a finding-bearing exit. Keep Git
+diagnostics private if paths are sensitive; inspect any scratch leftovers
+after an abnormal termination or cleanup failure.
+
+With the synthetic catalogs above, unchanged debt (3→3) gives gate exit 0;
+the changed 3→3 case gives exit 1, and the corrected 3→0 case gives exit 0.
+Review after findings and placeholder coverage separately. The example
+compares only the four selected files under the stated policy; a passing
+incremental gate is not full localization coverage, runtime verification
+or release approval.
+
 ## 한국어 요약
 
 기존 프로젝트를 건드리지 않고 새 실습 폴더에 검토한 소스로부터
@@ -145,3 +200,7 @@ Run the platform's actual localization and runtime checks separately.
 6개 공통 키가 검사되고 이후 발견 0건, exit 0입니다. 실제 번역문
 품질·런타임·출시 승인과는 별개이고 원본 및 이전 스냅샷은 수정되지
 않습니다.
+
+기존 번역 부채가 있는 Git 프로젝트에서는 [5절](#5-compare-two-known-git-commits)의
+명시적 두 커밋과 네 파일 비교를 이용할 수 있습니다. 선택한 파일의
+증분 게이트와 실제 이후 발견 사항을 함께 확인하세요.

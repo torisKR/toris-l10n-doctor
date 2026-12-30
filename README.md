@@ -867,6 +867,10 @@ If a maintainer or CI needs details for one failing locale, run the
 corresponding explicit `check` separately and keep the detailed report
 private. Do not treat exit 0 as runtime localization verification.
 
+For an existing translation backlog, [compare two explicit Git commits](docs/FIRST_RELEASE_REVIEW.md#5-compare-two-known-git-commits)
+with the optional new-or-changed gate instead of treating every existing
+finding as a new regression.
+
 ## Compare two release snapshots
 
 A project may already have translation findings while a team fixes them.
