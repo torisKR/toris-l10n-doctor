@@ -6,7 +6,8 @@ Catch forgotten translation keys, stale keys, blank required translations and
 changes to supported placeholder signatures before a build reaches players.
 Compare two explicit resource files; the tool does not translate or edit them.
 
-**Start here:** [Quick start](#quick-start) · [What it checks](#what-it-checks) ·
+**Start here:** [Quick start](#quick-start) · [Choose the right local check](docs/choose-local-check.md) ·
+[What it checks](#what-it-checks) ·
 [JSON contract](#json-contract) · [AI agent skill](skills/l10n-doctor/SKILL.md) ·
 [한국어 안내](#한국어-안내)
 
@@ -1068,6 +1069,8 @@ re-running the exact input pair. Adapt it to your agent's skill loader;
 no external account or model is required by the tool.
 
 ## 한국어 안내
+
+[원본 형식별 검사 선택 및 미지원 입력 대응 안내](docs/choose-local-check.md#한국어-요약)
 
 인디 앱·게임에서 UI 문자열을 추가·수정할 때 기준 언어와 번역 언어의
 키가 달라지거나, 번역이 비어 있거나, `{player}` 같은 변수 토큰이
