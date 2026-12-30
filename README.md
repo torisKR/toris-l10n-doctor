@@ -7,15 +7,32 @@ changes to supported placeholder signatures before a build reaches players.
 Compare two explicit resource files; the tool does not translate or edit them.
 
 **Start here:** [Quick start](#quick-start) · [Choose the right local check](docs/choose-local-check.md) ·
+[Review a release in your own project](docs/FIRST_RELEASE_REVIEW.md) ·
 [What it checks](#what-it-checks) ·
 [JSON contract](#json-contract) · [AI agent skill](skills/l10n-doctor/SKILL.md) ·
 [한국어 안내](#한국어-안내)
 
+A translation review can go from 3 findings to 3 findings while introducing
+new errors. The [external game-project walkthrough](docs/FIRST_RELEASE_REVIEW.md)
+builds a local single-file CLI, creates a count-only HTML review, locates
+new issues and verifies a corrected catalog. Try it with synthetic files
+before adapting it to your own localization workflow.
+
 ## Quick start
 
-Use Python 3.9 or later (a currently maintained Python version is recommended).
+Use Git and Python 3.9 or later (a currently maintained Python version is
+recommended). Clone the source into a new local folder and review it before
+running any code:
+
+```sh
+git clone --depth 1 https://github.com/torisKR/toris-l10n-doctor.git
+cd toris-l10n-doctor
+```
+
 No runtime dependencies, API key, package installation, or network connection
-are needed to run from this source checkout.
+are needed to run from this source checkout. Use `python3` instead of
+`python` on macOS/Linux if needed, or `py -3` on Windows with Python Launcher;
+check that the selected interpreter is Python 3.9 or later.
 
 ```sh
 python -B -m l10n_doctor check --format json --base examples/en.json --target examples/ko.json --placeholders named --output text
@@ -955,7 +972,9 @@ Default text, JSON and the existing batch HTML contracts remain unchanged.
 
 If your app/game repository is separate from the source checkout, you can
 build a local source-only Python archive rather than copy the package
-directory or set `PYTHONPATH`. From a reviewed L10n Doctor checkout:
+directory or set `PYTHONPATH`. See the [complete external-project release
+walkthrough](docs/FIRST_RELEASE_REVIEW.md), or from a reviewed L10n Doctor
+checkout:
 
 ```sh
 python -B scripts/build_zipapp.py --output ../l10n-doctor.pyz
@@ -1079,6 +1098,12 @@ no external account or model is required by the tool.
 위 예제를 실제 실행하면 누락·추가·빈 번역·플레이스홀더 불일치 4건을
 발견합니다. 수정된 `ko-fixed.json`으로 재실행하면 0건입니다.
 원본 파일은 수정하지 않습니다.
+
+**[별도 게임 프로젝트에서 첫 출시 번역 검수](docs/FIRST_RELEASE_REVIEW.md)**:
+검토한 소스에서 `.pyz` 한 파일을 만들고 가상 게임의 이전·이후 JSON을
+비교합니다. 전체 3건→3건이어도 신규 2건과 기존 불일치의 서명 변경을
+찾아내며, 수정된 번역으로 재검사하면 0건입니다. HTML 보고서는 실제
+가상 비교 결과이며, 파일 경로·키·번역문을 포함하지 않습니다.
 
 - 평면 JSON 문자열 맵과 `--format android`의 제한된 XML 단순 문자열
   부분집합을 지원합니다. Android 파일은 속성 없는 `<resources>` 아래
